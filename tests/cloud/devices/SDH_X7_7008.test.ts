@@ -19,6 +19,11 @@ test('SDH_X7_7008 uses byte 20 for AI Dry and waits for sensing', () => {
     status(2, 28, 84)
     assert.equal(state.status, 'Drying')
     assert.equal(state.remaining_time, 84)
+    // An ordinary AI Dry run entered condenser cleaning with 15 minutes left.
+    status(17, 28, 15)
+    assert.equal(state.status, 'Condenser clean')
+    assert.equal(state.course, 'AI Dry')
+    assert.equal(state.remaining_time, 15)
     drop()
 })
 test('SDH_X7_7008 distinguishes delay, sleep and invalid layouts', () => {

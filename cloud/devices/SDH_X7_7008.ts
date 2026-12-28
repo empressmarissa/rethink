@@ -43,7 +43,8 @@ export default class Device extends X7Device {
         const phase = status === 'Standby' && record[FLAGS_OFFSET] & FLAG_DELAYED ? 'Delayed' : status
         const minutes = record.readUInt16BE(phase === 'Delayed' ? DELAY_OFFSET : REMAIN_TIME_OFFSET)
         if (minutes > 24 * 60) return
-        const hidden = ['Standby', 'Detecting', 'Error'].includes(phase)
+        // AI Dry can reach End with one minute still in the timer field.
+        const hidden = ['Standby', 'Detecting', 'Error', 'End'].includes(phase)
         return { phase, power: 'On', code: record[COURSE_OFFSET], remaining: hidden ? undefined : minutes }
     }
 }
