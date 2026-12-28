@@ -405,3 +405,56 @@ test('Cotton uses X7 field values, including the rinse option rather than its co
     assert.throws(() => apply(washer, 94, { spin: '1000 rpm' }, true))
     assert.throws(() => apply(washer, 75, { temp: 'Cold' }, true))
 })
+
+test('F4X7011TBB confirms the Cotton edge values from standby reports', (t) => {
+    t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000000 })
+    const { dev, calibrate, press, state, drop } = appliance('washer', undefined, true)
+    calibrate()
+    for (const [targets, fields, count, switches, steam] of [
+        [{ temp: '30 °C', spin: '800 rpm', soil: 'Light', rinse: 'Rinse+' }, [1, 2, 15, 4], 2, 0, 0],
+        [{ temp: 'Cold', spin: 'No spin', soil: 'Heavy', rinse: 'Rinse++', prewash: 'On' }, [5, 8, 16, 12], 3, 64, 0],
+        [{ steam: 'On' }, [3, 3, 14, 9], 1, 0, 16],
+        [{ turbo: 'On', spin: '1000 rpm', rinse: 'Rinse+ & Hold' }, [3, 3, 19, 6], 5, 32, 0],
+    ] as const) {
+        press('target_course', 'Cotton')
+        for (const [field, label] of Object.entries(targets)) press('target_' + field, label)
+        press('apply_settings')
+        assert.match(String(state.result), /Waiting/)
+        const r = record('washer', 1, 46, 0, true)
+        r.set(fields, 1)
+        r[27] = count
+        r[34] = switches
+        r[35] = steam
+        dev.inject(frame('washer', r))
+        t.mock.timers.tick(4000)
+        assert.match(String(state.result), /settings match/)
+    }
+    assert.equal(dev.outbox.length, 5)
+    drop()
+})
+test('RHX7010TBB confirms Mixed Fabric, Cotton and Timed Dry without starting', (t) => {
+    t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000000 })
+    const { dev, calibrate, press, state, drop } = appliance('dryer', undefined, true)
+    calibrate()
+    for (const [name, code, targets, level, mode, flags, minutes] of [
+        ['Mixed Fabric', 6, { mode: 'Efficiency', dry_level: 'Iron', wrinkle_care: 'On' }, 1, 2, 8, 0],
+        ['Cotton', 7, { dry_level: 'Cupboard', damp: 'On' }, 3, 3, 64, 150],
+        ['Timed Dry', 21, { time_dry: '80 min' }, 0, 3, 0, 80],
+    ] as const) {
+        press('target_course', name)
+        for (const [field, label] of Object.entries(targets)) press('target_' + field, label)
+        press('apply_settings')
+        assert.match(String(state.result), /Waiting/)
+        const r = record('dryer', 1, code, minutes, true)
+        r[1] = level
+        r[2] = mode
+        r[24] = flags
+        r.writeUInt16BE(minutes, 11)
+        dev.inject(frame('dryer', r))
+        t.mock.timers.tick(4000)
+        assert.match(String(state.result), /settings match/)
+        assert.equal(state.status, 'Standby')
+    }
+    assert.equal(dev.outbox.length, 4)
+    drop()
+})
