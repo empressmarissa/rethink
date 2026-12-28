@@ -25,7 +25,7 @@ const TEMP = Enum.of({ Cold: 8, '20 °C': 1, '30 °C': 2, '40 °C': 3, '60 °C':
 const SPIN = Enum.of({ 'No spin': 12, '400 rpm': 1, '800 rpm': 4, '1000 rpm': 6, '1200 rpm': 8, '1400 rpm': 9 })
 
 // F4X7011TBB manual pp. 25–27, in manual order. The dial can be customised.
-// Only OBSERVED names have been confirmed against this panel.
+// Two Cycle List Edit selections covered all entries on this washer.
 export const COURSES = Enum.of({
     'AI Wash': 114,
     Cotton: 46,
@@ -51,17 +51,9 @@ export const COURSES = Enum.of({
     'Sleeve hems and collars': 169,
     'Bed sheets': 129,
     'Down jacket': 115,
-    // Maintenance, read-only
+    // Maintenance, read-only. Labelled Tub Clean on the panel.
     'Drum clean': 85,
 })
-const OBSERVED = [
-    'Cotton',
-    'AI Wash',
-    'Quick 14',
-    'Hand/Wool',
-    'Drum clean',
-] as const satisfies readonly (typeof COURSES.options)[number][]
-
 // Washer state codes differ across models. The maintenance cycle uses
 // its own running state. The same label can occur under several codes.
 const STATUS = Enum.of({
@@ -157,7 +149,6 @@ export const MODEL: Model = {
     length: RECORD_LENGTH,
     statuses: STATUS.options,
     course: COURSES,
-    observed: OBSERVED,
     choices,
     active: [
         'Washing',
@@ -199,7 +190,7 @@ export const MODEL: Model = {
 
 export default class Device extends X7Device {
     constructor(HA: Connection, thinq: Thinq2Device, meta: Metadata) {
-        super(HA, thinq, meta, { ...MODEL })
+        super(HA, thinq, meta, MODEL)
     }
     protected decode(record: Buffer): Status | undefined {
         const phase = STATUS.map(record[STATE_OFFSET])

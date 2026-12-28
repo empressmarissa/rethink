@@ -1,6 +1,6 @@
 import { allowExtendedType } from '@/util/casting'
 import crc16 from '@/util/crc16'
-import { Enum } from '@/util/enum'
+import type { Enum } from '@/util/enum'
 import type { Connection } from '../homeassistant'
 import type { Device as Thinq2Device } from '../thinq2/device'
 import type { Metadata } from '../thinq'
@@ -24,7 +24,6 @@ export type Model = {
     length: number
     statuses: string[]
     course: Enum<string>
-    observed: readonly string[]
     choices: (code: number) => Choices | undefined
     remote: Remote
     active: string[]
@@ -73,7 +72,6 @@ export default abstract class X7Device extends AABBDevice {
         if (String(meta.deviceType) !== (washer ? '201' : '202')) return
         const controls = process.env.RETHINK_X7_CONTROLS === '1'
         const extended = controls && process.env.RETHINK_X7_EXTENDED === '1'
-        if (!extended) model.course = new Enum(model.course.entries.filter(([name]) => model.observed.includes(name)))
         if (controls) this.controls = new X7Controls(this, extended)
         this.setConfig(
             allowExtendedType({

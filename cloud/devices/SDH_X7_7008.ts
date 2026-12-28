@@ -86,7 +86,6 @@ export const MODEL: Model = {
     length: RECORD_LENGTH,
     statuses: [...STATES_UP.options, 'Sleep'],
     course: COURSES,
-    observed: COURSES.options,
     choices,
     active: ['Drying', 'Detecting'],
     remote: { offsets: [26, 27], mask: 0x40 },
@@ -141,7 +140,7 @@ export const MODEL: Model = {
 
 export default class Device extends X7Device {
     constructor(HA: Connection, thinq: Thinq2Device, meta: Metadata) {
-        super(HA, thinq, meta, { ...MODEL })
+        super(HA, thinq, meta, MODEL)
     }
     protected decode(record: Buffer): Status | undefined {
         const status = STATES_UP.map(record[STATE_OFFSET])

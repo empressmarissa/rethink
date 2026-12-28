@@ -284,7 +284,7 @@ test('panel comparisons are opt-in, limited to standby, and stop on departure', 
 
 test('each model owns its dial and Cycle List Edit options, with no cross-device or instance leakage', () => {
     for (const model of [washer, dryer]) {
-        const { course, observed } = model
+        const { course } = model
         assert.equal(new Set(course.options.map((name) => course.unmap(name))).size, course.options.length)
         for (const name of course.options) {
             const code = course.unmap(name)!
@@ -305,10 +305,7 @@ test('each model owns its dial and Cycle List Edit options, with no cross-device
         const extended = appliance(model.key, undefined, true)
         const options = (device: typeof standard) =>
             (device.info.config!.components.course as { options?: string[] }).options
-        assert.deepEqual(
-            options(standard),
-            course.options.filter((name) => observed.includes(name)),
-        )
+        assert.deepEqual(options(standard), course.options)
         assert.deepEqual(options(extended), course.options)
         standard.drop()
         extended.drop()

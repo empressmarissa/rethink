@@ -92,3 +92,44 @@ test('F4X7011TBB Cotton reports panel settings separately from write indices', (
     assert.equal(state.steam, 'None')
     drop()
 })
+
+test('F4X7011TBB recognises dial and Cycle List Edit programmes with their standby defaults', () => {
+    const { dev, state, drop } = setup('washer')
+    // Changing only the dial produced these course, temperature and spin
+    // codes. The panel calls the maintenance programme Tub Clean.
+    for (const [code, name, temperature, spin, degrees, rpm] of [
+        [46, 'Cotton', 3, 9, 40, 1400],
+        [94, 'Hand/Wool', 2, 4, 30, 800],
+        [85, 'Drum clean', 5, 12, 60, 0],
+        [19, 'Eco 40-60', 3, 9, 40, 1400],
+        [122, 'TurboWash 39', 3, 8, 40, 1200],
+        [43, 'Mixed Fabric', 3, 6, 40, 1000],
+        [75, 'Quick 14', 1, 1, 20, 400],
+        [22, 'Delicates', 1, 4, 20, 800],
+        [29, 'Easy Care', 3, 9, 40, 1400],
+        [78, 'Spin Only', 0, 9, undefined, 1400],
+        [17, 'Cold wash', 8, 9, 0, 1400],
+        [55, 'Rinse+Spin', 0, 9, undefined, 1400],
+        [106, 'Rainy days', 3, 9, 40, 1400],
+        [84, 'Towels', 3, 9, 40, 1400],
+        [27, 'Duvet', 8, 6, 0, 1000],
+        [66, 'Silent wash', 3, 4, 40, 800],
+        [7, 'Baby steam care', 5, 6, 60, 1000],
+        [169, 'Sleeve hems and collars', 5, 9, 60, 1400],
+        [115, 'Down jacket', 1, 4, 20, 800],
+        [114, 'AI Wash', 3, 9, 40, 1400],
+        [136, 'Microplastic care', 3, 6, 40, 1000],
+        [79, 'Activewear', 3, 4, 40, 800],
+        [4, 'Allergy care', 5, 9, 60, 1400],
+        [129, 'Bed sheets', 8, 6, 0, 1000],
+    ] as const) {
+        const r = record('washer', 1, code, 0)
+        r[2] = temperature
+        r[4] = spin
+        dev.inject(frame('washer', r))
+        assert.equal(state.course, name)
+        assert.equal(state.temp, degrees === undefined ? 'None' : degrees === 0 ? 'Cold' : degrees + ' °C')
+        assert.equal(state.spin, rpm === 0 ? 'No spin' : rpm + ' rpm')
+    }
+    drop()
+})
