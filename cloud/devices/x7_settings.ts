@@ -50,12 +50,16 @@ export function apply(model: Model, code: number, selected: Selections, extended
 
 // A field-write echo can reject individual fields. A positive echo is not
 // evidence of a phase change. Wait for an actual status report.
-export function rejected(inner: Buffer) {
-    if (!inner.subarray(1, 6).equals(Buffer.from('e6000201ff', 'hex'))) return false
+export function rejectedFields(inner: Buffer) {
+    const failed: number[] = []
+    if (!inner.subarray(1, 6).equals(Buffer.from('e6000201ff', 'hex'))) return failed
     const n = inner[6]
-    if (!n || n > 16 || inner.length < 7 + 2 * n) return false
-    for (let i = 0; i < n; i++) if (![0, 16, 17].includes(inner[8 + i * 2])) return true
-    return false
+    if (!n || n > 16 || inner.length < 7 + 2 * n) return failed
+    for (let i = 0; i < n; i++) {
+        const [field, status] = inner.subarray(7 + 2 * i, 9 + 2 * i)
+        if (![0, 16, 17].includes(status)) failed.push(field)
+    }
+    return failed
 }
 
 export const operations = ['power_on', 'power_off', 'wake', 'apply_settings', 'start', 'pause', 'resume'] as const

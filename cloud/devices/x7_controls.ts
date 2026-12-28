@@ -7,7 +7,7 @@ import {
     names,
     operation,
     operations,
-    rejected,
+    rejectedFields,
     supported,
     type Operation,
     type Selections,
@@ -164,10 +164,25 @@ export default class X7Controls {
         if (type === 0xeb || type === 0xec) {
             if (!valid) this.invalidate()
             else if (type === 0xeb && Date.now() - this.lastQuery < 10000) this.answered = true
-        } else if (inner[0] === this.dev.model.family && rejected(inner) && this.pending) {
-            if (this.pending.requested) this.invalidSelection = true
+        } else if (inner[0] === this.dev.model.family && this.pending) {
+            const failed = rejectedFields(inner)
+            if (!failed.length) return
+            // A multi-field request can be partially accepted. Do not retry
+            // or report success for every field based on the course alone.
+            const req = this.pending
+            const labels: string[] = []
+            if (req.requested) {
+                this.invalidSelection = true
+                if (failed.includes(10)) labels.push('Course')
+                for (const [id, field] of Object.entries(this.dev.model.choices(req.code) ?? {}))
+                    if (req.requested[id] && req.requested[id] !== 'Automatic' && failed.includes(field.wire))
+                        labels.push(field.label)
+                if (this.dev.model.delay && failed.includes(this.dev.model.delay.wire)) labels.push('Delay end')
+            }
             this.pending = undefined
-            this.result = 'Request rejected. Check the panel'
+            this.result = labels.length
+                ? 'Check panel, then reset. Rejected: ' + labels.join(', ')
+                : 'Request rejected. Check the panel'
             this.render()
         }
     }
@@ -363,7 +378,11 @@ export default class X7Controls {
         let changed = false
         for (const [id, field] of Object.entries(this.fields)) {
             if (id === 'course') continue
-            const values = ['Automatic', ...Object.values(options[id]?.values ?? {})]
+            const opt = options[id]
+            const labels = Object.values(opt?.values ?? {})
+            // Keep the model's panel order, independent of wire codes.
+            const order = this.dev.model.readings[opt?.reading ?? id]?.options
+            const values = ['Automatic', ...(order ? order.filter((label) => labels.includes(label)) : labels)]
             if (field.options.join('|') === values.join('|')) continue
             field.options = values
             Object.assign(this.dev.config.components['target_' + id], { options: values })

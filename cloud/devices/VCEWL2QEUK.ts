@@ -3,7 +3,6 @@ import type { Connection } from '../homeassistant'
 import type { Device as Thinq2Device } from '../thinq2/device'
 import type { Metadata } from '../thinq'
 import X7Device, { type Model, type Status } from './x7_common'
-import { SPINS, TEMPERATURES } from './washer_common'
 import { toggle, word, write, type Choices } from './x7_settings'
 
 // F4X7011TBB. Unlike VCDWL2QEUK this washer has 71-byte records. The
@@ -15,7 +14,7 @@ const REPEATED_COURSE_OFFSET = 20
 const STATE_OFFSET = 21
 
 // Cotton panel checks: change one setting at a time through the entire
-// loop. These are status values, not the indices used in field writes.
+// loop. Temperature code 2 also set 30 °C when sent to field 31.
 // No spin is 12 here, not zero as on some superficially similar models.
 const SOIL = Enum.of({ Light: 1, Medium: 3, Heavy: 5 })
 // Both byte 3 and byte 27 change with Rinse. The latter consistently
@@ -108,28 +107,36 @@ const LIMITS: Record<WashCourse, [number, number, string]> = {
     'Down jacket': [40, 1000, ''],
 }
 
-// The VCE write table uses Cold = 9. Reuse shared labels for the
-// supported temperatures and spin speeds, never their monitor codes.
-const temperatures = [1, 2, 3, 4, 6, 7].map((n): [number, string] => [n === 1 ? 9 : n, TEMPERATURES.map(n)!])
-const spins = [1, 2, 5, 7, 9, 10].map((n): [number, string] => [n, SPINS.map(n)!])
+// The shifted write indices used by another VCE firmware do not work
+// here. Cotton kept 40 °C at code 3 and selected 30 °C at code 2.
+// For spin use the actual speed indices. Rinse writes use the option
+// field (byte 3) rather than the extra-rinse count (byte 27).
+const RINSE_OPTION = Enum.of({
+    Rinse: 14,
+    'Rinse+': 15,
+    'Rinse++': 16,
+    'Rinse & Hold': 18,
+    'Rinse+ & Hold': 19,
+    'No rinse': 0,
+})
 function choices(code: number): Choices | undefined {
     const name = COURSES.map(code)
     if (!name || name === 'Drum clean') return
     const [maxTemp, maxSpin, flags] = LIMITS[name]
     const fields: Choices = {}
     if (maxTemp) {
-        const available = temperatures.filter(([id, label]) =>
-            id === 9 ? name !== 'Quick 14' : parseInt(label) <= maxTemp,
+        const available = Object.entries(TEMP.forward).filter(([, label]) =>
+            label === 'Cold' ? name !== 'Quick 14' : parseInt(label) <= maxTemp,
         )
         fields.temp = { label: 'Water temperature', values: Object.fromEntries(available), wire: 31 }
     }
-    const spin = spins.filter(([id, label]) =>
-        id === 1 ? name !== 'Quick 14' && name !== 'TurboWash 39' : parseInt(label) <= maxSpin,
+    const spin = Object.entries(SPIN.forward).filter(([, label]) =>
+        label === 'No spin' ? name !== 'Quick 14' && name !== 'TurboWash 39' : parseInt(label) <= maxSpin,
     )
     fields.spin = { label: 'Spin', values: Object.fromEntries(spin), wire: 33 }
     if (name !== 'Rinse+Spin' && name !== 'Spin Only') {
         fields.soil = { label: 'Soil level', values: SOIL.forward, wire: 30 }
-        fields.rinse = { label: 'Rinse', values: RINSE.forward, wire: 32 }
+        fields.rinse = { label: 'Rinse', values: RINSE_OPTION.forward, wire: 32 }
     }
     if (flags.includes('s')) fields.steam = { label: 'Steam', values: toggle, wire: 62 }
     if (flags.includes('t')) fields.turbo = { label: 'TurboWash', values: toggle, wire: 53, reading: 'turbo_wash' }

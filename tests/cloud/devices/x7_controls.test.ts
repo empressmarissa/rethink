@@ -181,7 +181,7 @@ test('no inferred completion, unexpected writes or incompatible options', () => 
     assert.throws(() => operation(washer, 'start', 46, 20))
     assert.equal(
         apply(washer, 46, { temp: 'Cold', spin: '1400 rpm', rinse: 'Rinse+' }, true).toString('hex'),
-        'f0e5000201ff050a2e1f09210a20027f0000',
+        'f0e5000201ff050a2e1f082109200f7f0000',
     )
     assert.equal(apply(dryer, 21, { time_dry: '180 min' }, true).toString('hex'), 'f0e5000201ff020a157000b4')
     assert.equal(operation(washer, 'start', 46, 19).toString('hex'), 'f0e5000201ff030a2e7f04740301')
@@ -363,4 +363,45 @@ test('an unconfirmed dryer setting names the mismatch and prevents Start until c
     press('reset')
     assert.equal(state.ready_start, 'online')
     drop()
+})
+
+test('partial E6 rejection names the rejected settings and keeps the accepted soil reading', () => {
+    const { dev, calibrate, press, state, drop } = appliance('washer', undefined, true)
+    calibrate()
+    press('target_course', 'Cotton')
+    press('target_temp', '30 °C')
+    press('target_spin', '800 rpm')
+    press('target_soil', 'Light')
+    press('target_rinse', 'Rinse+')
+    press('apply_settings')
+    dev.inject(AABBDevice.frame(Buffer.from('20e6000201ff060a001f1021fe1e0020067f00', 'hex')))
+    const r = record('washer', 1, 46, 0, true)
+    r[1] = 1
+    r[2] = 3
+    r[4] = 9
+    r[27] = 1
+    dev.inject(frame('washer', r))
+    assert.equal(state.soil, 'Light')
+    assert.match(String(state.result), /Rejected: Spin, Rinse$/)
+    assert.equal(state.ready_start, 'offline')
+    assert.equal(dev.outbox.length, 2)
+    drop()
+})
+
+test('Cotton uses X7 field values, including the rinse option rather than its count', () => {
+    const body = apply(washer, 46, { temp: '30 °C', spin: '800 rpm', soil: 'Light', rinse: 'Rinse+' }, true)
+    assert.equal(body.toString('hex'), 'f0e5000201ff060a2e1f0221041e01200f7f0000')
+    assert.deepEqual(
+        { ...washer.choices(46)?.rinse.values },
+        {
+            0: 'No rinse',
+            14: 'Rinse',
+            15: 'Rinse+',
+            16: 'Rinse++',
+            18: 'Rinse & Hold',
+            19: 'Rinse+ & Hold',
+        },
+    )
+    assert.throws(() => apply(washer, 94, { spin: '1000 rpm' }, true))
+    assert.throws(() => apply(washer, 75, { temp: 'Cold' }, true))
 })
