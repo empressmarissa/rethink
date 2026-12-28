@@ -18,7 +18,16 @@ const FLAG_DELAYED = 0x08
 const POWER_OFFSET = 27
 const POWER_ON = 0x80
 
+// The Cotton level loop is Cupboard, Extra, Iron, Cupboard. Mixed
+// Fabric alternates between Turbo and Efficiency. Dryers using the
+// shared US DRY_LEVELS labels report different numbers.
+const LEVEL = Enum.of({ Iron: 1, Cupboard: 3, Extra: 5 })
+const MODE = Enum.of({ Efficiency: 2, Turbo: 3 })
+
 const COURSE = Enum.of({
+    'Mixed Fabric': 6,
+    'Timed Dry': 21,
+    TurboDry: 38, // rec[5] is 58 here, but the selected course at rec[20] is 38.
     Cotton: 7,
     'AI Dry': 28,
 })
@@ -31,6 +40,22 @@ export default class Device extends X7Device {
             length: RECORD_LENGTH,
             statuses: [...STATES_UP.options, 'Sleep'],
             course: COURSE,
+            readings: {
+                dry_level: {
+                    name: 'Dry level',
+                    icon: 'mdi:water-percent',
+                    options: LEVEL.options,
+                    read: (r) => LEVEL.map(r[1]),
+                },
+                dry_mode: {
+                    name: 'Dry mode',
+                    icon: 'mdi:tumble-dryer',
+                    options: MODE.options,
+                    read: (r) => MODE.map(r[2]),
+                },
+                damp_alert: { name: 'Damp alert', icon: 'mdi:water-alert', read: (r) => (r[24] & 0x40 ? 'ON' : 'OFF') },
+                wrinkle_care: { name: 'Anti crease', icon: 'mdi:hanger', read: (r) => (r[24] & 0x08 ? 'ON' : 'OFF') },
+            },
         })
     }
     protected decode(record: Buffer): Status | undefined {

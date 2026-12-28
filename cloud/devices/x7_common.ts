@@ -23,6 +23,10 @@ type Model = {
     length: number
     statuses: string[]
     course: Enum<string>
+    readings?: Record<
+        string,
+        { name: string; icon: string; options?: string[]; read: (r: Buffer) => string | undefined }
+    >
 }
 
 export const STATUS_REQUEST = Buffer.from('F0ED1121010000001800', 'hex')
@@ -65,6 +69,19 @@ export default abstract class X7Device extends AABBDevice {
             allowExtendedType({
                 ...HADevice.config(meta, { name: washer ? 'LG Washer' : 'LG Dryer' }),
                 components: {
+                    ...Object.fromEntries(
+                        Object.entries(model.readings ?? {}).map(([field, { name, icon, options }]) => [
+                            field,
+                            {
+                                platform: options ? 'sensor' : 'binary_sensor',
+                                name,
+                                icon,
+                                unique_id: '$deviceid-' + field,
+                                state_topic: '$this/' + field,
+                                ...(options ? { device_class: 'enum', options } : {}),
+                            },
+                        ]),
+                    ),
                     ...this.controls?.components(),
                     power: {
                         platform: 'binary_sensor',
@@ -163,10 +180,15 @@ export default abstract class X7Device extends AABBDevice {
         const state = this.decode(record)
         if (!state) return this.controls?.invalidate()
         if (this.controls) this.controls.report(record, state)
-        else this.publishStatus(state)
+        else this.publishStatus(state, record)
     }
 
-    publishStatus(state?: Status) {
+    publishStatus(state?: Status, record?: Buffer) {
+        // Report actual device values, never staged selections or stale records.
+        const current = state?.power === 'On' && !['End', 'Error'].includes(state.phase) ? record : undefined
+        for (const [field, reading] of Object.entries(this.model.readings ?? {})) {
+            this.publishProperty(field, current ? reading.read(current) : undefined)
+        }
         this.publishProperty('power', state ? (state.power === 'On' ? 'ON' : 'OFF') : undefined)
         this.publishProperty('status', state?.phase)
         this.publishProperty('course', state?.code ? this.model.course.map(state.code) : undefined)

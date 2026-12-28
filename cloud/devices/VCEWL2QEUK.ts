@@ -12,6 +12,16 @@ const REMAIN_TIME_OFFSET = 13
 const REPEATED_COURSE_OFFSET = 20
 const STATE_OFFSET = 21
 
+// Cotton panel checks: change one setting at a time through the entire
+// loop. These are status values, not the indices used in field writes.
+// No spin is 12 here, not zero as on some superficially similar models.
+const SOIL = Enum.of({ Light: 1, Medium: 3, Heavy: 5 })
+// Both byte 3 and byte 27 change with Rinse. The latter consistently
+// carries the panel indices 1, 2, 3, 4, 5, 0 as the options cycle.
+const RINSE = Enum.of({ Rinse: 1, 'Rinse+': 2, 'Rinse++': 3, 'Rinse & Hold': 4, 'Rinse+ & Hold': 5, 'No rinse': 0 })
+const TEMP = Enum.of({ Cold: 8, '20 °C': 1, '30 °C': 2, '40 °C': 3, '60 °C': 5, '95 °C': 6 })
+const SPIN = Enum.of({ 'No spin': 12, '400 rpm': 1, '800 rpm': 4, '1000 rpm': 6, '1200 rpm': 8, '1400 rpm': 9 })
+
 const COURSE = Enum.of({
     Cotton: 0x2e,
     'AI Wash': 0x72,
@@ -52,6 +62,20 @@ export default class Device extends X7Device {
             length: RECORD_LENGTH,
             statuses: STATUS.options,
             course: COURSE,
+            readings: {
+                soil: { name: 'Soil', icon: 'mdi:tshirt-crew', options: SOIL.options, read: (r) => SOIL.map(r[1]) },
+                rinse: { name: 'Rinse', icon: 'mdi:waves', options: RINSE.options, read: (r) => RINSE.map(r[27]) },
+                turbo_wash: { name: 'TurboWash', icon: 'mdi:fast-forward', read: (r) => (r[34] & 0x20 ? 'ON' : 'OFF') },
+                pre_wash: { name: 'Pre wash', icon: 'mdi:washing-machine', read: (r) => (r[34] & 0x40 ? 'ON' : 'OFF') },
+                steam: { name: 'Steam', icon: 'mdi:weather-fog', read: (r) => (r[35] & 0x10 ? 'ON' : 'OFF') },
+                temp: {
+                    name: 'Temperature',
+                    icon: 'mdi:thermometer',
+                    options: TEMP.options,
+                    read: (r) => TEMP.map(r[2]),
+                },
+                spin: { name: 'Spin', icon: 'mdi:autorenew', options: SPIN.options, read: (r) => SPIN.map(r[4]) },
+            },
         })
     }
     protected decode(record: Buffer): Status | undefined {

@@ -1,5 +1,5 @@
 import { Enum } from '@/util/enum'
-import { RINSES, SPINS, TEMPERATURES } from './washer_common'
+import { SPINS, TEMPERATURES } from './washer_common'
 import type { Machine } from './x7_common'
 
 // Optional programme tables from related firmware. Keep the panel-tested
@@ -29,14 +29,11 @@ const extra: Record<Machine, Record<string, number>> = {
     },
     dryer: {
         Eco: 25,
-        'Mixed Fabric': 6,
         'Easy Care': 5,
         Wool: 11,
         Activewear: 8,
         Towels: 2,
         'Allergy care': 16,
-        'Timed dry': 21,
-        TurboDry: 38,
     },
 }
 
@@ -55,7 +52,7 @@ const table = (values: [number, string][]): Values => Object.fromEntries(values)
 // rather than the monitoring table's 1. Validate writes on each firmware.
 const temperatures = [1, 2, 3, 4, 6, 7].map((n): [number, string] => [n === 1 ? 9 : n, TEMPERATURES.map(n)!])
 const spin = [1, 2, 5, 7, 9, 10].map((n): [number, string] => [n, SPINS.map(n)!])
-const rinse = { ...table([1, 2, 3].map((n) => [n, RINSES.map(n)!])), 4: 'Rinse & Hold', 5: 'Rinse+ & Hold' }
+const rinse = { 0: 'No rinse', 1: 'Rinse', 2: 'Rinse+', 3: 'Rinse++', 4: 'Rinse & Hold', 5: 'Rinse+ & Hold' }
 const toggle = { 0: 'Off', 1: 'On' }
 const washLimits: Record<number, [number, number, string]> = {
     // F4X70**T*B manual pp. 25–30. Max adjustable temperature (0 = fixed),

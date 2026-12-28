@@ -292,7 +292,7 @@ export default class X7Controls {
         const allowed = this.available(now)
         const live = now - this.updated < DISPLAY_AGE && now >= this.updated ? this.state : undefined
         const remoteOn = live ? this.remoteStart() : undefined
-        this.dev.publishStatus(live)
+        this.dev.publishStatus(live, this.record)
         this.dev.publishProperty('connection', live ? 'Connected' : 'Quiet')
         this.dev.publishProperty('remote_start', remoteOn === undefined ? undefined : remoteOn ? 'ON' : 'OFF')
         for (const field of ['last_power', 'last_report', 'last_alert', 'alert_time'] as const)

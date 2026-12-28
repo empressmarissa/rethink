@@ -174,7 +174,10 @@ test('no inferred completion, unexpected writes or incompatible options', () => 
         'washer',
         Enum.of({ Cotton: 46, 'AI Wash': 114, 'Quick 14': 75, 'Hand/Wool': 94, 'Drum clean': 85 }),
     )
-    const dryer = extendedCourses('dryer', Enum.of({ Cotton: 7, 'AI Dry': 28 }))
+    const dryer = extendedCourses(
+        'dryer',
+        Enum.of({ Cotton: 7, 'AI Dry': 28, 'Timed Dry': 21, TurboDry: 38, 'Mixed Fabric': 6 }),
+    )
     assert.equal(controls('washer', washer, true).course.options.length, 24)
     assert.equal(controls('dryer', dryer, true).course.options.length, 12)
     assert.throws(() => apply('washer', 85, {}, washer, true))
@@ -238,7 +241,7 @@ test('RHX7010TBB does not offer a dry level on AI Dry or Extra on Easy Care', ()
     assert.deepEqual(options('dry_level'), ['Automatic', 'Iron', 'Cupboard'])
     press('target_course', 'Eco')
     assert.deepEqual(options('mode'), ['Automatic', 'Efficiency', 'Turbo'])
-    press('target_course', 'Timed dry')
+    press('target_course', 'Timed Dry')
     assert.ok(options('time_dry').includes('180 min'))
     assert.ok(!options('time_dry').includes('190 min'))
     drop()

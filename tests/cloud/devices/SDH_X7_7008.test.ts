@@ -49,3 +49,57 @@ test('SDH_X7_7008 distinguishes delay, sleep and invalid layouts', () => {
     assert.notEqual(state.status, 'Off')
     drop()
 })
+
+test('RHX7010TBB panel changes report actual levels, mode and independent switches', () => {
+    const { dev, state, drop } = setup('dryer')
+    const r = record('dryer', 1, 7, 150)
+    const report = () => dev.inject(frame('dryer', r))
+    r[2] = 3
+    r[24] = 32
+    for (const [level, label] of [
+        [3, 'Cupboard'],
+        [5, 'Extra'],
+        [1, 'Iron'],
+        [3, 'Cupboard'],
+    ] as const) {
+        r[1] = level
+        report()
+        assert.equal(state.dry_level, label)
+    }
+    for (const [flags, damp, crease] of [
+        [96, 'ON', 'OFF'],
+        [32, 'OFF', 'OFF'],
+        [40, 'OFF', 'ON'],
+        [32, 'OFF', 'OFF'],
+    ] as const) {
+        r[24] = flags
+        report()
+        assert.equal(state.damp_alert, damp)
+        assert.equal(state.wrinkle_care, crease)
+    }
+    r[5] = r[20] = 21
+    r[1] = 0
+    report()
+    assert.equal(state.course, 'Timed Dry')
+    assert.equal(state.dry_level, 'None')
+    r[5] = 58
+    r[20] = 38
+    report()
+    assert.equal(state.course, 'TurboDry')
+    r[5] = r[20] = 6
+    for (const [mode, label] of [
+        [3, 'Turbo'],
+        [2, 'Efficiency'],
+        [3, 'Turbo'],
+    ] as const) {
+        r[2] = mode
+        report()
+        assert.equal(state.course, 'Mixed Fabric')
+        assert.equal(state.dry_mode, label)
+    }
+    r[13] = 0
+    report()
+    assert.equal(state.dry_mode, 'None')
+    assert.equal(state.wrinkle_care, 'None')
+    drop()
+})
