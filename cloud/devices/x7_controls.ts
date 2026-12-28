@@ -56,6 +56,8 @@ export default class X7Controls {
     private readonly history: History
     private readonly connectedAt = Date.now()
     private timer?: NodeJS.Timeout
+    private sampleUntil = 0
+    private lastSample?: string
     private profile?: Profile
     private verification?: Check
     private selected: Selections = {}
@@ -177,6 +179,7 @@ export default class X7Controls {
         }
     }
     invalidate() {
+        this.sampleUntil = 0
         this.seq++
         this.updated = -Infinity
         this.state = this.record = this.pending = this.verification = undefined
@@ -203,6 +206,7 @@ export default class X7Controls {
         this.record = Buffer.from(record)
         this.updated = now
         this.state = state
+        this.sample(now)
         const alert = transition(this.key, previous?.phase, state.phase)
         const changed = state.power !== this.history.last_power
         this.history.last_power = state.power
@@ -368,11 +372,36 @@ export default class X7Controls {
         this.dev.send(body)
     }
 
+    // Opt-in comparison of panel changes. Only send candidate numeric fields
+    // from a fresh idle record, never a raw frame, deploy message or device ID.
+    // No HA discovery, retention, disk writes or polling for this topic.
+    private sample(now: number) {
+        if (!this.sampleUntil || now >= this.sampleUntil || !this.record || now - this.updated > MAX_AGE) return
+        if (this.state?.phase !== 'Standby') {
+            this.sampleUntil = 0
+            return
+        }
+        const indexes =
+            this.key === 'washer'
+                ? [1, 2, 3, 4, 5, 20, 26, 27, 28, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44]
+                : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
+        const values = JSON.stringify(Object.fromEntries(indexes.map((i) => [i, this.record![i]])))
+        if (values === this.lastSample) return
+        this.lastSample = values
+        this.dev.HA.publishProperty(this.dev.id, 'panel_check', values, { retain: false, qos: 0 })
+    }
+
     setProperty(prop: string, value: string) {
         if (!this.dev.HA.isConnected) return
         const now = Date.now()
         this.render(now)
         try {
+            if (prop === 'panel_check' && process.env.RETHINK_X7_PANEL_CHECK === '1') {
+                this.sampleUntil = value === 'ON' && this.state?.phase === 'Standby' ? now + 300000 : 0
+                this.lastSample = undefined
+                this.sample(now)
+                return
+            }
             if (prop === 'refresh' && value === 'PRESS') return this.query()
             if (this.pending) return
             if (prop.startsWith('target_') && !this.verification) {

@@ -236,3 +236,33 @@ test('RHX7010TBB does not offer a dry level on AI Dry or Extra on Easy Care', ()
     assert.ok(!options('time_dry').includes('190 min'))
     drop()
 })
+test('panel comparisons are opt-in, limited to standby, and stop on departure', (t) => {
+    t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000000 })
+    const { ha, dev, status, state, drop } = appliance('washer')
+    const start = () => ha.emit('setProperty', dev.id, 'panel_check', 'ON')
+    status(1, 46)
+    start()
+    assert.equal(state.panel_check, undefined)
+    const old = process.env.RETHINK_X7_PANEL_CHECK
+    try {
+        process.env.RETHINK_X7_PANEL_CHECK = '1'
+        start()
+        const sample = JSON.parse(String(state.panel_check))
+        assert.equal(sample[20], 46)
+        assert.equal(sample[13], undefined)
+        assert.equal(sample[65], undefined)
+        assert.ok(!String(state.panel_check).includes(dev.id))
+        status(11, 46)
+        status(1, 94)
+        assert.equal(JSON.parse(String(state.panel_check))[20], 46)
+        start()
+        assert.equal(JSON.parse(String(state.panel_check))[20], 94)
+        t.mock.timers.tick(301000)
+        status(1, 46)
+        assert.equal(JSON.parse(String(state.panel_check))[20], 94)
+    } finally {
+        if (old === undefined) delete process.env.RETHINK_X7_PANEL_CHECK
+        else process.env.RETHINK_X7_PANEL_CHECK = old
+        drop()
+    }
+})
