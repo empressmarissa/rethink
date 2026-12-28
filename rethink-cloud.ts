@@ -34,8 +34,8 @@ import { setServers as setResolverServers } from './bridge/resolver'
 const hassioOptions = process.env.RETHINK_HASSIO_OPTIONS
 
 let paired: PairedLaundry | undefined
-const upgrade = process.env.RETHINK_X7_PAIRED === '1'
-if (upgrade && !hassioOptions) throw Error('Paired laundry mode requires Home Assistant app options')
+const pairedMode = process.env.RETHINK_X7_PAIRED === '1'
+if (pairedMode && !hassioOptions) throw Error('Paired laundry mode requires Home Assistant app options')
 let rawConfig: RawConfig
 let configDir: string
 if (hassioOptions) {
@@ -43,8 +43,8 @@ if (hassioOptions) {
     if (!dataDir) throw new Error('RETHINK_DATA_DIR must be set together with RETHINK_HASSIO_OPTIONS')
     configDir = resolve(dataDir)
     log('status', `Home Assistant add-on mode, loading options from ${hassioOptions}`)
-    rawConfig = await loadHassioConfig(configDir, hassioOptions, upgrade)
-    if (upgrade) {
+    rawConfig = await loadHassioConfig(configDir, hassioOptions, pairedMode)
+    if (pairedMode) {
         const opts = JSON.parse(readFileSync(hassioOptions, 'utf8'))
         paired = new PairedLaundry(configDir, opts.allowed_clients)
         X7Controls.store = paired

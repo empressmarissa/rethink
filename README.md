@@ -20,6 +20,8 @@ Most of the findings from the reverse engineering process are available on the [
 
 ## Installation
 
+This fork also offers [Rethink Laundry for HAOS](DOCS.md) for a previously paired X7 washer and dryer. See [model support and test coverage](docs/x7.md) before enabling controls.
+
 See the [instructions](https://github.com/anszom/rethink/wiki/Installing-rethink‐cloud).
 
 See also the [Home Assistant App](https://github.com/anszom/rethink-ha/tree/master/rethink).

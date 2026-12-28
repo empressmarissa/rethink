@@ -111,8 +111,7 @@ export async function loadHassioConfig(
 ): Promise<RawConfig> {
     const opts = JSON.parse(readFileSync(optionsPath).toString('utf-8')) as Options
 
-    if (pairedLaundry && opts.config_file)
-        throw Error('A paired laundry upgrade cannot override the configuration file')
+    if (pairedLaundry && opts.config_file) throw Error('Paired laundry mode cannot override the configuration file')
     if (opts.config_file) {
         const path = resolve(configDir, opts.config_file)
         log('status', `Ignoring the add-on options, reading the configuration from ${path}`)

@@ -9,7 +9,7 @@ import { PairedBroker, PairedLaundry } from '@/cloud/x7_local'
 import type { ClipDeployMessage } from '@/cloud/thinq2/clip'
 import type { Client } from '@/cloud/mqtt-broker'
 
-test('HAOS migration accepts only both known source addresses and profiles', async (t) => {
+test('Paired HAOS mode requires both known addresses and profiles', async (t) => {
     const dir = mkdtempSync(join(tmpdir(), 'rethink-paired-'))
     t.after(() => rmSync(dir, { recursive: true, force: true }))
     const washer = { id: JSON.stringify(['a', 'VCEWL2QEUK', '1']), offset: 39 }

@@ -1,4 +1,4 @@
-// Optional HAOS migration mode for a previously paired washer and dryer.
+// Optional HAOS mode for a previously paired washer and dryer.
 // Keep deployment policy, pairing material and persisted data out of the
 // normal MQTT handlers. No state is written in standard Rethink mode.
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -45,7 +45,7 @@ export class PairedLaundry implements Store {
                 !profiles[key].remote.offsets.includes(profile.offset) ||
                 JSON.parse(profile.id)[1] !== model[key]
             )
-                throw Error('Verified X7 profiles required for migration')
+                throw Error('Verified X7 profiles required')
             this.peers.set(allowed[index], key)
         }
     }

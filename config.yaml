@@ -1,0 +1,35 @@
+name: Rethink Laundry
+version: '0.4.0'
+slug: lg_laundry
+description: Local MQTT controls for a paired LG F4X7011TBB washer and RHX7010TBB dryer
+url: https://github.com/empressmarissa/rethink
+arch: [amd64, aarch64]
+startup: application
+boot: manual
+init: true
+hassio_api: true
+services:
+    - mqtt:want
+environment:
+    RETHINK_HASSIO_OPTIONS: /data/options.json
+    RETHINK_DATA_DIR: /data
+    RETHINK_X7_PAIRED: '1'
+    RETHINK_X7_CONTROLS: '1'
+    RETHINK_X7_EXTENDED: '1'
+ports:
+    8443/tcp: 443
+    8883/tcp: 18884
+ports_description:
+    8443/tcp: Appliance HTTPS (host port 443)
+    8883/tcp: Appliance MQTTS (host port 18884)
+options:
+    allowed_clients: []
+    mqtt_url: ''
+    mqtt_user: ''
+    mqtt_pass: ''
+schema:
+    allowed_clients:
+        - str
+    mqtt_url: str?
+    mqtt_user: str?
+    mqtt_pass: password?
