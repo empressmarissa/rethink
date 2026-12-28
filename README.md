@@ -20,6 +20,8 @@ Most of the findings from the reverse engineering process are available on the [
 
 ## Installation
 
+See [Rethink Laundry for HAOS](DOCS.md) for paired LG F4X7011TBB washers and RHX7010TBB dryers.
+
 See the [instructions](https://github.com/anszom/rethink/wiki/Installing-rethink‐cloud).
 
 See also the [Home Assistant App](https://github.com/anszom/rethink-ha/tree/master/rethink).

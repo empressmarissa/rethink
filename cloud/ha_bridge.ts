@@ -39,6 +39,8 @@ import F_V__F___W_B__QEUK from './devices/F_V__F___W.B__QEUK'
 import F_C__Y___W_A__QEUK from './devices/F_C__Y___W.A__QEUK'
 import F_VB_F___W_B_2QEUK from './devices/F_VB_F___W.B_2QEUK'
 import F_VB_Y___W_B_2QEUK from './devices/F_VB_Y___W.B_2QEUK'
+import VCEWL2QEUK from './devices/VCEWL2QEUK'
+import SDH_X7_7008 from './devices/SDH_X7_7008'
 import VCDWL2QEUK from './devices/VCDWL2QEUK'
 import G2V7_Y___W_B_2QEUK from './devices/G2V7_Y___W.B_2QEUK'
 import T1789EFH_F from './devices/T1789EFH_F'
@@ -117,6 +119,8 @@ const t2deviceTypes: Record<string, T2Factory> = {
     'Y_V8_Y___W.B_2QEUK': Y_V8_Y___W_B_2QEUK, // LG F2WR709S2W
     'F_V8_Y___W.B_2QEUK': F_V8_Y___W_B_2QEUK,
     'Y_V8_F___W.B_2QEUK': Y_V8_F___W_B_2QEUK,
+    VCEWL2QEUK, // F4X7011TBB, 71-byte washer records
+    SDH_X7_7008, // RHX7010TBB, 51-byte dryer records
     VCDWL2QEUK, // LG F4X7511TWS front-load washer (matched on modelId VCDWL2QEUK)
     'G2V7_Y___W.B_2QEUK': G2V7_Y___W_B_2QEUK, // LG F2NX50S9TKC slim front-load washer, VCDWL2QEUK's record in the 0x20 envelope
     'F_V__F___W.B_1QEUK': F_V__F___W_B_1QEUK,
@@ -174,9 +178,9 @@ class Bridge {
         HA.on('discovery', () => {
             this.haDevices.forEach((ha) => ha.publishConfig())
         })
-        HA.on('setProperty', (id: string, prop: string, value: string) => {
+        HA.on('setProperty', (id: string, prop: string, value: string, replayed?: boolean) => {
             const ha = this.haDevices.get(id)
-            if (ha) ha.setProperty(prop, value)
+            if (ha && !(replayed && ha.ignoreReplayedCommands)) ha.setProperty(prop, value)
         })
     }
 

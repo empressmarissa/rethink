@@ -104,9 +104,14 @@ function writeExample(config: RawConfig, configDir: string) {
 
 // Build a RawConfig from the add-on options, or read the file that config_file
 // points at. Relative paths are resolved against configDir by the caller.
-export async function loadHassioConfig(configDir: string, optionsPath: string): Promise<RawConfig> {
+export async function loadHassioConfig(
+    configDir: string,
+    optionsPath: string,
+    pairedLaundry = false,
+): Promise<RawConfig> {
     const opts = JSON.parse(readFileSync(optionsPath).toString('utf-8')) as Options
 
+    if (pairedLaundry && opts.config_file) throw Error('Paired laundry mode cannot override the configuration file')
     if (opts.config_file) {
         const path = resolve(configDir, opts.config_file)
         log('status', `Ignoring the add-on options, reading the configuration from ${path}`)
@@ -138,6 +143,21 @@ export async function loadHassioConfig(configDir: string, optionsPath: string): 
         log: opts.log ?? ['status', 'incoming', 'HTTPS', 'publish', 'MGMT'],
     }
 
+    if (pairedLaundry) {
+        // Preserve the advertised TLS endpoints and serve only ThinQ2.
+        // Never export Supervisor credentials to the example file.
+        return {
+            hostname: config.hostname,
+            homeassistant: config.homeassistant,
+            ca_key_file: config.ca_key_file,
+            ca_cert_file: config.ca_cert_file,
+            https_port: port(8443, opts.https_advertise || '443'),
+            mqtts_port: port(8883, opts.mqtts_advertise || '18884'),
+            thinq1_port: {},
+            thinq1_https_port: {},
+            log: [],
+        }
+    }
     writeExample(config, configDir)
     return config
 }

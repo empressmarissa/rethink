@@ -10,7 +10,8 @@ RUN npm ci --ignore-scripts
 COPY . .
 # .git is not part of the build context, so the revision has to be passed in
 ARG GIT_REVISION
-RUN npm run build && npm prune --omit=dev
+ARG BUILD_VERSION
+RUN GIT_REVISION="${GIT_REVISION:-$BUILD_VERSION}" npm run build && npm prune --omit=dev
 
 # Production stage
 FROM alpine:3.24 AS runtime

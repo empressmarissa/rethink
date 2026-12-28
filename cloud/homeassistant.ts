@@ -52,7 +52,7 @@ export function brokerTlsOptions(config: HAConfig): Pick<mqtt.IClientOptions, 'c
 
 type ConnectionEvents = {
     discovery: () => void
-    setProperty: (id: string, key: string, value: string) => void
+    setProperty: (id: string, key: string, value: string, replayed?: boolean) => void
     statusChanged: (status: boolean) => void
 }
 
@@ -121,7 +121,7 @@ export class Connection extends TypedEmitter<ConnectionEvents> {
                 if (pathelements.length >= 3 && pathelements[pathelements.length - 1] === 'set') {
                     const id = pathelements[0]
                     const prop = pathelements.slice(1, -1).join('/')
-                    this.emit('setProperty', id, prop, message.toString('utf-8'))
+                    this.emit('setProperty', id, prop, message.toString('utf-8'), packet.retain || packet.dup)
                 }
 
                 // rethink/+/availability

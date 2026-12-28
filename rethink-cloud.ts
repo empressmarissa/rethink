@@ -5,6 +5,8 @@ import * as http from 'node:http'
 import * as https from 'node:https'
 import { dirname, resolve } from 'node:path'
 import { Broker } from './cloud/mqtt-broker'
+import { PairedAcceptor, PairedBroker, PairedLaundry } from './cloud/x7_local'
+import X7Controls from './cloud/devices/x7_controls'
 import * as tls from 'node:tls'
 import * as net from 'node:net'
 import { X509Certificate } from 'node:crypto'
@@ -31,6 +33,9 @@ import { setServers as setResolverServers } from './bridge/resolver'
 // and the directory to keep the CA and the bridge state in. Absent everywhere else.
 const hassioOptions = process.env.RETHINK_HASSIO_OPTIONS
 
+let paired: PairedLaundry | undefined
+const pairedMode = process.env.RETHINK_X7_PAIRED === '1'
+if (pairedMode && !hassioOptions) throw Error('Paired laundry mode requires Home Assistant app options')
 let rawConfig: RawConfig
 let configDir: string
 if (hassioOptions) {
@@ -38,7 +43,12 @@ if (hassioOptions) {
     if (!dataDir) throw new Error('RETHINK_DATA_DIR must be set together with RETHINK_HASSIO_OPTIONS')
     configDir = resolve(dataDir)
     log('status', `Home Assistant add-on mode, loading options from ${hassioOptions}`)
-    rawConfig = await loadHassioConfig(configDir, hassioOptions)
+    rawConfig = await loadHassioConfig(configDir, hassioOptions, pairedMode)
+    if (pairedMode) {
+        const opts = JSON.parse(readFileSync(hassioOptions, 'utf8'))
+        paired = new PairedLaundry(configDir, opts.allowed_clients)
+        X7Controls.store = paired
+    }
 } else {
     const configPath = resolve(process.argv[2] ?? './config.json')
     configDir = dirname(configPath)
@@ -62,7 +72,9 @@ setLogFilter((topic) => {
     return enabled[topic] || enabled['all']
 })
 
-const ca = await CA.loadOrCreate(config.ca_key_file, config.ca_cert_file)
+const ca = paired
+    ? new CA(readFileSync(config.ca_key_file, 'utf8'), readFileSync(config.ca_cert_file, 'utf8'))
+    : await CA.loadOrCreate(config.ca_key_file, config.ca_cert_file)
 
 // The CA signs the server certificates, it is not one itself: some appliances reject a
 // certificate that is also their trust anchor, and an appliance that reaches us by
@@ -134,6 +146,15 @@ function t2setup(manager: DeviceManager) {
     })
 
     if (config.http_port.bind) http.createServer(app).listen(config.http_port.bind)
+
+    if (paired) {
+        const broker = new PairedBroker()
+        const acceptor = new PairedAcceptor(broker, paired)
+        acceptor.on('newDevice', manager.accept.bind(manager))
+        paired.listen(https.createServer(tlsOptions, app), config.https_port.bind!.port!)
+        paired.listen(tls.createServer(tlsOptions, broker.accept.bind(broker)), config.mqtts_port.bind!.port!)
+        return
+    }
 
     if (config.https_port.bind) https.createServer(tlsOptions, app).listen(config.https_port.bind)
 
