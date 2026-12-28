@@ -1,9 +1,8 @@
 import type { ComponentInfo } from '../homeassistant'
 import type X7Device from './x7_common'
-import type { Machine, Status } from './x7_common'
+import type { Machine, Model, Status } from './x7_common'
 import {
     apply,
-    choices,
     controls,
     names,
     operation,
@@ -13,34 +12,19 @@ import {
     type Operation,
     type Selections,
 } from './x7_settings'
-import { check, identity, memory, remote, type Check, type History, type Profile, type Store } from './x7_profile'
+import { check, identity, memory, type Check, type History, type Profile, type Store } from './x7_profile'
 
-const active: Record<Machine, string[]> = {
-    washer: [
-        'Washing',
-        'Filling',
-        'Soaking',
-        'Rinsing',
-        'Spinning',
-        'Detecting',
-        'Dosing',
-        'Pre-wash',
-        'Rinse hold',
-        'Steam',
-    ],
-    dryer: ['Drying', 'Detecting'],
-}
 const sleep = ['Off', 'Sleep']
 const MAX_AGE = 45000
 const DISPLAY_AGE = 300000
 const EXTRA_REQUEST = Buffer.from('F0ED112101000000180411120000', 'hex')
 
-export function transition(key: Machine, previous: string | undefined, phase: string) {
+export function transition(model: Model, previous: string | undefined, phase: string) {
     if (!previous || previous === phase) return
     if (phase === 'Error') return 'Error reported'
     if (
         phase === 'End' &&
-        (active[key].includes(previous) || ['Cooling', 'Wrinkle care', 'Allergy care'].includes(previous))
+        (model.active.includes(previous) || ['Cooling', 'Wrinkle care', 'Allergy care'].includes(previous))
     )
         return 'End reported'
 }
@@ -70,7 +54,7 @@ export default class X7Controls {
     private lastQuery = -Infinity
     private alternate = false
     private answered = false
-    private pending?: { op: Operation; code: number; until: number }
+    private pending?: { op: Operation; code: number; until: number; requested?: Selections; mismatch?: string }
     private nextWrite = 0
     private result = 'Ready'
 
@@ -79,10 +63,11 @@ export default class X7Controls {
         private readonly extended: boolean,
     ) {
         this.key = dev.model.key
-        this.fields = controls(this.key, dev.model.course, extended)
+        this.fields = controls(dev.model, extended)
         this.profileId = identity(dev.thinq)
         const { profile, history } = X7Controls.store.load(this.key, this.profileId)
-        if (profile?.id === this.profileId && remote[this.key].offsets.includes(profile.offset)) this.profile = profile
+        if (profile?.id === this.profileId && this.dev.model.remote.offsets.includes(profile.offset))
+            this.profile = profile
         this.history = { ...history }
         this.reset()
         for (const [id, field] of Object.entries(this.fields)) if (id !== 'course') field.options = ['Automatic']
@@ -114,7 +99,7 @@ export default class X7Controls {
         add('alert_time', 'sensor', 'Last cycle alert time', { device_class: 'timestamp' })
         add('result', 'sensor', 'Command status', { entity_category: 'diagnostic' })
         add('verification', 'sensor', 'Remote start verification', { entity_category: 'diagnostic' })
-        if (this.extended && this.key === 'dryer')
+        if (this.extended && this.dev.model.errorOffset !== undefined)
             add('error_code', 'sensor', 'Error code', { entity_category: 'diagnostic' })
         for (const [id, { label, options }] of Object.entries(this.fields)) {
             add('target_' + id, 'select', 'Target ' + label.toLowerCase(), {
@@ -122,12 +107,12 @@ export default class X7Controls {
                 command_topic: '$this/target_' + id + '/set',
             })
         }
-        if (this.key === 'washer' && this.extended)
+        if (this.dev.model.delay && this.extended)
             add('delay', 'number', 'Delay end', {
                 command_topic: '$this/delay/set',
                 unit_of_measurement: 'h',
                 min: 0,
-                max: 19,
+                max: this.dev.model.delay.max,
                 step: 1,
                 mode: 'box',
             })
@@ -173,6 +158,7 @@ export default class X7Controls {
             if (!valid) this.invalidate()
             else if (type === 0xeb && Date.now() - this.lastQuery < 10000) this.answered = true
         } else if (inner[0] === this.dev.model.family && rejected(inner) && this.pending) {
+            if (this.pending.requested) this.invalidSelection = true
             this.pending = undefined
             this.result = 'Request rejected. Check the panel'
             this.render()
@@ -207,7 +193,7 @@ export default class X7Controls {
         this.updated = now
         this.state = state
         this.sample(now)
-        const alert = transition(this.key, previous?.phase, state.phase)
+        const alert = transition(this.dev.model, previous?.phase, state.phase)
         const changed = state.power !== this.history.last_power
         this.history.last_power = state.power
         this.history.last_report = new Date(now).toISOString()
@@ -218,13 +204,30 @@ export default class X7Controls {
         if (changed || alert) this.save()
         const req = this.pending
         if (req && now <= req.until && this.confirmed(req.op, req.code, state)) {
-            this.result =
-                req.op === 'apply_settings'
-                    ? 'Course reported. Check each option on the panel'
+            // Some machines report the new course before the options settle.
+            // Keep waiting for a matching report, without repeating a write.
+            req.mismatch = req.requested && this.differences(req.requested, req.code, record)
+            if (!req.mismatch) {
+                this.result = req.requested
+                    ? Object.entries(req.requested).some(([id, value]) => id !== 'course' && value !== 'Automatic')
+                        ? 'Course and requested settings match the appliance'
+                        : 'Course reported. Check each option on the panel'
                     : names[req.op] + ' confirmed by appliance'
-            this.pending = undefined
+                this.pending = undefined
+            }
         }
         this.render(now)
+    }
+    private differences(requested: Selections, code: number, record: Buffer) {
+        const fields = this.dev.model.choices(code)!
+        const unmatched: string[] = []
+        for (const [id, label] of Object.entries(requested)) {
+            if (id === 'course' || label === 'Automatic') continue
+            const reading = this.dev.model.readings[fields[id].reading ?? id]
+            const expected = label === 'On' || label === 'Off' ? label.toUpperCase() : label
+            if (!reading || reading.read(record) !== expected) unmatched.push(this.fields[id].label)
+        }
+        return unmatched.length ? unmatched.join(', ') : undefined
     }
     private confirmed(op: Operation, code: number, { phase, code: current }: Status) {
         switch (op) {
@@ -237,13 +240,13 @@ export default class X7Controls {
                 return phase === 'Paused'
             case 'resume':
             case 'start':
-                return active[this.key].includes(phase) || phase === 'Delayed'
+                return this.dev.model.active.includes(phase) || phase === 'Delayed'
             case 'apply_settings':
                 return phase === 'Standby' && current === code
         }
     }
     private remoteStart() {
-        if (this.record && this.profile) return Boolean(this.record[this.profile.offset] & remote[this.key].mask)
+        if (this.record && this.profile) return Boolean(this.record[this.profile.offset] & this.dev.model.remote.mask)
     }
     private available(now: number): Operation[] {
         if (this.pending || this.verification || now < this.nextWrite || now < this.updated) return []
@@ -261,7 +264,7 @@ export default class X7Controls {
         }
         if (sleep.includes(state.phase)) return ['power_on', 'wake']
         if (now - this.updated > MAX_AGE) return []
-        const known = supported(this.key, state.code, this.dev.model.course)
+        const known = supported(this.dev.model, state.code)
         if (state.phase === 'Standby') {
             const allowed: Operation[] = ['power_off']
             if (this.remoteStart() && !this.invalidSelection) {
@@ -271,7 +274,7 @@ export default class X7Controls {
             return allowed
         }
         if (!this.remoteStart() || !known) return []
-        if (active[this.key].includes(state.phase)) return ['pause']
+        if (this.dev.model.active.includes(state.phase)) return ['pause']
         return state.phase === 'Paused' ? ['resume'] : []
     }
     private canVerify(now: number) {
@@ -286,7 +289,10 @@ export default class X7Controls {
     render(now = Date.now()) {
         if (this.verification && now > this.verification.until) this.verification = undefined
         if (this.pending && now > this.pending.until) {
-            this.result = 'No confirmation. Check the panel before another request'
+            if (this.pending.requested) this.invalidSelection = true
+            this.result = this.pending.mismatch
+                ? 'Check panel, then reset. Unconfirmed: ' + this.pending.mismatch
+                : 'No confirmation. Check the panel before another request'
             this.pending = undefined
         }
         const allowed = this.available(now)
@@ -308,9 +314,12 @@ export default class X7Controls {
                     ? 'Verified'
                     : '1 · Confirm off',
         )
-        if (this.extended && this.key === 'dryer')
-            this.dev.publishProperty('error_code', live?.phase === 'Error' ? this.record?.[15] : undefined)
-        if (this.extended && this.key === 'washer') this.dev.publishProperty('delay', this.delay)
+        if (this.extended && this.dev.model.errorOffset !== undefined)
+            this.dev.publishProperty(
+                'error_code',
+                live?.phase === 'Error' ? this.record?.[this.dev.model.errorOffset] : undefined,
+            )
+        if (this.extended && this.dev.model.delay) this.dev.publishProperty('delay', this.delay)
         for (const [id, value] of Object.entries(this.selected)) this.dev.publishProperty('target_' + id, value)
         const ready = (id: string, enabled: boolean) =>
             this.dev.publishProperty('ready_' + id, enabled ? 'online' : 'offline')
@@ -324,7 +333,7 @@ export default class X7Controls {
     // offer choices like 95 °C on Quick 14 or Extra on Easy Care.
     private updateOptions() {
         if (!this.extended || !this.dev.config) return
-        const options = choices(this.key, this.dev.model.course.unmap(this.selected.course) ?? 0)
+        const options = this.dev.model.choices(this.dev.model.course.unmap(this.selected.course) ?? 0) ?? {}
         let changed = false
         for (const [id, field] of Object.entries(this.fields)) {
             if (id === 'course') continue
@@ -345,7 +354,7 @@ export default class X7Controls {
     }
     private verify(now: number) {
         if (!this.canVerify(now) || !this.record) throw Error('Select a course and request fresh status')
-        const step = check(this.key, this.record, this.seq, this.verification, now)
+        const step = check(this.dev.model.remote, this.record, this.seq, this.verification, now)
         if (typeof step === 'number') {
             this.verification = undefined
             this.profile = { id: this.profileId, offset: step }
@@ -363,9 +372,9 @@ export default class X7Controls {
         if (code === undefined) throw Error('Choose a course first')
         const body =
             op === 'apply_settings'
-                ? apply(this.key, code, this.selected, course, this.extended)
-                : operation(this.key, op, code, op === 'start' ? this.delay : 0)
-        this.pending = { op, code, until: now + 15000 }
+                ? apply(this.dev.model, code, this.selected, this.extended)
+                : operation(this.dev.model, op, code, op === 'start' ? this.delay : 0)
+        this.pending = { op, code, until: now + 15000, requested: op === 'apply_settings' ? this.selected : undefined }
         this.nextWrite = now + 3000
         this.result = 'Waiting for appliance confirmation'
         this.reset()
@@ -381,10 +390,7 @@ export default class X7Controls {
             this.sampleUntil = 0
             return
         }
-        const indexes =
-            this.key === 'washer'
-                ? [1, 2, 3, 4, 5, 20, 26, 27, 28, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44]
-                : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
+        const indexes = this.dev.model.panelFields
         const values = JSON.stringify(Object.fromEntries(indexes.map((i) => [i, this.record![i]])))
         if (values === this.lastSample) return
         this.lastSample = values
@@ -420,11 +426,17 @@ export default class X7Controls {
                 this.selected[id] = value
                 if (id === 'course') this.updateOptions()
                 this.result = 'Settings staged. Nothing sent'
-            } else if (prop === 'delay' && this.extended && this.key === 'washer') {
-                if (!/^(0|[3-9]|1[0-9])$/.test(value)) {
+            } else if (prop === 'delay' && this.extended && this.dev.model.delay) {
+                if (value !== '0' && (!/^[1-9][0-9]*$/.test(value) || !this.dev.model.delay.valid(Number(value)))) {
                     this.dev.publishCache.delete('delay')
                     this.invalidSelection = true
-                    throw Error('Reset selections. Delay end must be 0 or 3–19 hours')
+                    throw Error(
+                        'Reset selections. Delay end must be 0 or ' +
+                            this.dev.model.delay.min +
+                            '–' +
+                            this.dev.model.delay.max +
+                            ' hours',
+                    )
                 }
                 this.delay = Number(value)
             } else if (value === 'PRESS') {

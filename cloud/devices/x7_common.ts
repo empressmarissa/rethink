@@ -1,13 +1,14 @@
 import { allowExtendedType } from '@/util/casting'
 import crc16 from '@/util/crc16'
-import type { Enum } from '@/util/enum'
+import { Enum } from '@/util/enum'
 import type { Connection } from '../homeassistant'
 import type { Device as Thinq2Device } from '../thinq2/device'
 import type { Metadata } from '../thinq'
 import AABBDevice from './aabb_device'
 import HADevice from './base'
 import X7Controls from './x7_controls'
-import { extendedCourses } from './x7_settings'
+import type { Choices } from './x7_settings'
+import type { Remote } from './x7_profile'
 
 export type Machine = 'washer' | 'dryer'
 export type Status = {
@@ -17,13 +18,23 @@ export type Status = {
     remaining?: number
 }
 
-type Model = {
+export type Model = {
     key: Machine
     family: number
     length: number
     statuses: string[]
     course: Enum<string>
-    readings?: Record<
+    observed: readonly string[]
+    choices: (code: number) => Choices | undefined
+    remote: Remote
+    active: string[]
+    panelFields: number[]
+    errorOffset?: number
+    delay?: { wire: number; min: number; max: number; valid: (hours: number) => boolean }
+    powerOn: () => Buffer
+    start: (code: number, delay: number) => Buffer
+    resume: () => Buffer
+    readings: Record<
         string,
         { name: string; icon: string; options?: string[]; read: (r: Buffer) => string | undefined }
     >
@@ -60,11 +71,10 @@ export default abstract class X7Device extends AABBDevice {
         super(HA, thinq, true)
         const washer = model.key === 'washer'
         if (String(meta.deviceType) !== (washer ? '201' : '202')) return
-        if (process.env.RETHINK_X7_CONTROLS === '1') {
-            const extended = process.env.RETHINK_X7_EXTENDED === '1'
-            if (extended) model.course = extendedCourses(model.key, model.course)
-            this.controls = new X7Controls(this, extended)
-        }
+        const controls = process.env.RETHINK_X7_CONTROLS === '1'
+        const extended = controls && process.env.RETHINK_X7_EXTENDED === '1'
+        if (!extended) model.course = new Enum(model.course.entries.filter(([name]) => model.observed.includes(name)))
+        if (controls) this.controls = new X7Controls(this, extended)
         this.setConfig(
             allowExtendedType({
                 ...HADevice.config(meta, { name: washer ? 'LG Washer' : 'LG Dryer' }),

@@ -2,9 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Connection } from '@/cloud/homeassistant'
 import AABBDevice from '@/cloud/devices/aabb_device'
-import { operation, apply, controls, extendedCourses } from '@/cloud/devices/x7_settings'
+import { operation, apply, controls } from '@/cloud/devices/x7_settings'
 import { transition } from '@/cloud/devices/x7_controls'
-import { Enum } from '@/util/enum'
+import { MODEL as washer } from '@/cloud/devices/VCEWL2QEUK'
+import { MODEL as dryer } from '@/cloud/devices/SDH_X7_7008'
 import { setup, frame, record } from '@/tests/helpers/x7'
 import type { Machine } from '@/cloud/devices/x7_common'
 
@@ -166,32 +167,24 @@ test('a rejected write is distinct from a status confirmation', () => {
     drop()
 })
 test('no inferred completion, unexpected writes or incompatible options', () => {
-    assert.equal(transition('washer', undefined, 'End'), undefined)
-    assert.equal(transition('dryer', 'Drying', 'Off'), undefined)
-    assert.equal(transition('washer', 'Drum clean', 'End'), undefined)
-    assert.equal(transition('washer', 'Washing', 'Error'), 'Error reported')
-    const washer = extendedCourses(
-        'washer',
-        Enum.of({ Cotton: 46, 'AI Wash': 114, 'Quick 14': 75, 'Hand/Wool': 94, 'Drum clean': 85 }),
-    )
-    const dryer = extendedCourses(
-        'dryer',
-        Enum.of({ Cotton: 7, 'AI Dry': 28, 'Timed Dry': 21, TurboDry: 38, 'Mixed Fabric': 6 }),
-    )
-    assert.equal(controls('washer', washer, true).course.options.length, 24)
-    assert.equal(controls('dryer', dryer, true).course.options.length, 12)
-    assert.throws(() => apply('washer', 85, {}, washer, true))
-    assert.throws(() => apply('washer', 75, { temp: '95 °C' }, washer, true))
-    assert.throws(() => apply('dryer', 21, { time_dry: '30 min' }, dryer, false))
-    assert.throws(() => apply('dryer', 28, { dry_level: 'Extra' }, dryer, true))
-    assert.throws(() => operation('dryer', 'start', 28, 3))
-    assert.throws(() => operation('washer', 'start', 46, 20))
+    assert.equal(transition(washer, undefined, 'End'), undefined)
+    assert.equal(transition(dryer, 'Drying', 'Off'), undefined)
+    assert.equal(transition(washer, 'Drum clean', 'End'), undefined)
+    assert.equal(transition(washer, 'Washing', 'Error'), 'Error reported')
+    assert.equal(controls(washer, true).course.options.length, 24)
+    assert.equal(controls(dryer, true).course.options.length, 12)
+    assert.throws(() => apply(washer, 85, {}, true))
+    assert.throws(() => apply(washer, 75, { temp: '95 °C' }, true))
+    assert.throws(() => apply(dryer, 21, { time_dry: '30 min' }, false))
+    assert.throws(() => apply(dryer, 28, { dry_level: 'Extra' }, true))
+    assert.throws(() => operation(dryer, 'start', 28, 3))
+    assert.throws(() => operation(washer, 'start', 46, 20))
     assert.equal(
-        apply('washer', 46, { temp: 'Cold', spin: '1400 rpm', rinse: 'Rinse+' }, washer, true).toString('hex'),
+        apply(washer, 46, { temp: 'Cold', spin: '1400 rpm', rinse: 'Rinse+' }, true).toString('hex'),
         'f0e5000201ff050a2e1f09210a20027f0000',
     )
-    assert.equal(apply('dryer', 21, { time_dry: '180 min' }, dryer, true).toString('hex'), 'f0e5000201ff020a157000b4')
-    assert.equal(operation('washer', 'start', 46, 19).toString('hex'), 'f0e5000201ff030a2e7f04740301')
+    assert.equal(apply(dryer, 21, { time_dry: '180 min' }, true).toString('hex'), 'f0e5000201ff020a157000b4')
+    assert.equal(operation(washer, 'start', 46, 19).toString('hex'), 'f0e5000201ff030a2e7f04740301')
 })
 test('ignore retained and duplicate MQTT deliveries on control topics', () => {
     const { ha, dev, calibrate, drop } = appliance('dryer')
@@ -275,4 +268,85 @@ test('panel comparisons are opt-in, limited to standby, and stop on departure', 
         else process.env.RETHINK_X7_PANEL_CHECK = old
         drop()
     }
+})
+
+test('each model owns its dial and Cycle List Edit options, with no cross-device or instance leakage', () => {
+    for (const model of [washer, dryer]) {
+        const { course, observed } = model
+        assert.equal(new Set(course.options.map((name) => course.unmap(name))).size, course.options.length)
+        for (const name of course.options) {
+            const code = course.unmap(name)!
+            assert.equal(course.map(code), name)
+            if (['Drum clean', 'Drum Care'].includes(name)) {
+                assert.throws(() => operation(model, 'start', code))
+                assert.throws(() => apply(model, code, {}, true))
+                continue
+            }
+            const fields = model.choices(code)!
+            for (const [id, field] of Object.entries(fields)) {
+                for (const value of Object.values(field.values)) {
+                    assert.doesNotThrow(() => apply(model, code, { [id]: value }, true))
+                }
+            }
+        }
+        const standard = appliance(model.key)
+        const extended = appliance(model.key, undefined, true)
+        const options = (device: typeof standard) =>
+            (device.info.config!.components.course as { options?: string[] }).options
+        assert.deepEqual(
+            options(standard),
+            course.options.filter((name) => observed.includes(name)),
+        )
+        assert.deepEqual(options(extended), course.options)
+        standard.drop()
+        extended.drop()
+    }
+})
+test('Cotton readback needs every selected option and never retries a write', (t) => {
+    t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000000 })
+    const { dev, calibrate, press, state, drop } = appliance('washer', undefined, true)
+    calibrate()
+    press('target_course', 'Cotton')
+    press('target_temp', '30 °C')
+    press('target_spin', '800 rpm')
+    press('target_soil', 'Light')
+    press('target_rinse', 'Rinse+')
+    press('target_prewash', 'On')
+    press('apply_settings')
+    const r = record('washer', 1, 46, 0, true)
+    r[1] = 1
+    r[2] = 2
+    r[4] = 4
+    r[27] = 2
+    dev.inject(frame('washer', r))
+    assert.equal(state.ready_start, 'offline')
+    assert.match(String(state.result), /Waiting/)
+    r[34] = 0x40
+    dev.inject(frame('washer', r))
+    assert.match(String(state.result), /settings match/)
+    assert.equal(dev.outbox.length, 2)
+    drop()
+})
+test('an unconfirmed dryer setting names the mismatch and prevents Start until cleared', (t) => {
+    t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000000 })
+    const { dev, calibrate, press, state, drop } = appliance('dryer', undefined, true)
+    calibrate()
+    press('target_course', 'Mixed Fabric')
+    press('target_dry_level', 'Iron')
+    press('target_mode', 'Efficiency')
+    press('target_wrinkle_care', 'On')
+    press('target_damp', 'On')
+    press('apply_settings')
+    const r = record('dryer', 1, 6, 0, true)
+    r[1] = 1
+    r[2] = 2
+    r[24] = 0x28
+    dev.inject(frame('dryer', r))
+    t.mock.timers.tick(16000)
+    assert.match(String(state.result), /Unconfirmed: Damp alert$/)
+    assert.equal(state.ready_start, 'offline')
+    assert.equal(dev.outbox.length, 2)
+    press('reset')
+    assert.equal(state.ready_start, 'online')
+    drop()
 })

@@ -1,11 +1,7 @@
 import type { Device } from '../thinq2/device'
 import type { Machine, Status } from './x7_common'
 export type History = { last_power?: Status['power']; last_report?: string; last_alert?: string; alert_time?: string }
-export const remote = {
-    washer: { offsets: [37, 38, 39, 40, 41, 42, 43, 44], mask: 0x10 },
-    dryer: { offsets: [26, 27], mask: 0x40 },
-}
-
+export type Remote = { offsets: number[]; mask: number }
 export type Profile = { id: string; offset: number }
 export type Store = {
     load(key: Machine, id: string): { profile?: Profile; history?: History }
@@ -30,8 +26,13 @@ export const memory: Store = {
 }
 
 export type Check = { course: number; seq: number; until: number; step: 1 | 2; possible: number[] }
-export function check(key: Machine, r: Buffer, seq: number, prior: Check | undefined, now: number): Check | number {
-    const { offsets, mask } = remote[key]
+export function check(
+    { offsets, mask }: Remote,
+    r: Buffer,
+    seq: number,
+    prior: Check | undefined,
+    now: number,
+): Check | number {
     const base = { course: r[20], seq, until: now + 180000 }
     if (!prior) return { ...base, step: 1, possible: offsets.filter((n) => !(r[n] & mask)) }
     if (seq <= prior.seq || prior.course !== r[20] || prior.until < now)

@@ -8,7 +8,10 @@ import { Broker, type PublishPacket, type Client } from './mqtt-broker'
 import { DeviceAcceptor } from './thinq2/device'
 import type { ClipDeployMessage, ClipRxMessage } from './thinq2/clip'
 import type { Machine } from './devices/x7_common'
-import { remote, type History, type Profile, type Store } from './devices/x7_profile'
+import type { History, Profile, Store } from './devices/x7_profile'
+import { MODEL as washer } from './devices/VCEWL2QEUK'
+import { MODEL as dryer } from './devices/SDH_X7_7008'
+const profiles = { washer, dryer }
 
 const machines = ['washer', 'dryer'] as const
 const model = { washer: 'VCEWL2QEUK', dryer: 'SDH_X7_7008' }
@@ -37,7 +40,11 @@ export class PairedLaundry implements Store {
         this.histories = readJSON(dir, 'power.json')
         for (const [index, key] of machines.entries()) {
             const profile = this.profiles[key]
-            if (!profile || !remote[key].offsets.includes(profile.offset) || JSON.parse(profile.id)[1] !== model[key])
+            if (
+                !profile ||
+                !profiles[key].remote.offsets.includes(profile.offset) ||
+                JSON.parse(profile.id)[1] !== model[key]
+            )
                 throw Error('Verified X7 profiles required for migration')
             this.peers.set(allowed[index], key)
         }
