@@ -20,7 +20,7 @@ Most of the findings from the reverse engineering process are available on the [
 
 ## Installation
 
-This fork also offers [Rethink Laundry for HAOS](DOCS.md) for a previously paired X7 washer and dryer. See [model support and test coverage](docs/x7.md) before enabling controls.
+See [Rethink Laundry for HAOS](DOCS.md) for paired LG F4X7011TBB washers and RHX7010TBB dryers.
 
 See the [instructions](https://github.com/anszom/rethink/wiki/Installing-rethink‐cloud).
 

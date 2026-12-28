@@ -170,7 +170,6 @@ export const MODEL: Model = {
         'Steam',
     ],
     remote: { offsets: [37, 38, 39, 40, 41, 42, 43, 44], mask: 0x10 },
-    panelFields: [1, 2, 3, 4, 5, 20, 26, 27, 28, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44],
     delay: DELAY,
     powerOn: () => Buffer.from('f0a10100', 'hex'),
     resume: () =>

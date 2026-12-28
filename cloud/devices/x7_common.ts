@@ -27,7 +27,6 @@ export type Model = {
     choices: (code: number) => Choices | undefined
     remote: Remote
     active: string[]
-    panelFields: number[]
     errorOffset?: number
     delay?: { wire: number; min: number; max: number; valid: (hours: number) => boolean }
     powerOn: () => Buffer

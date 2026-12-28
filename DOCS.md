@@ -1,15 +1,19 @@
-# Rethink Laundry for HAOS
+# Rethink Laundry for Home Assistant OS
 
-This app serves an already paired LG F4X7011TBB washer and RHX7010TBB dryer. It uses Home Assistant's MQTT service for discovery and controls. See [model support and test coverage](https://github.com/empressmarissa/rethink/blob/master/docs/x7.md).
+The LG F4X7011TBB washer (`VCEWL2QEUK`) and RHX7010TBB dryer (`SDH_X7_7008`) are mostly working. Both support local MQTT status, remaining time, power, cycle alerts, 23 selectable programmes and one read-only maintenance cycle.
 
-## Installation
+## Installation and updates
 
-Add `https://github.com/empressmarissa/rethink` under **Settings → Apps → Install app → Repositories**. Install **Rethink Laundry** and leave it stopped until its own private data contains the existing CA, verified device profiles and power history. Home Assistant gives each repository its own app storage. A fresh installation cannot adopt a pair automatically or issue a replacement CA. For new pairings, use the standard Rethink setup.
+Add `https://github.com/empressmarissa/rethink` under **Settings → Apps → Install app → Repositories**. Install **Rethink Laundry** for an existing pair. The app requires its own copy of the trusted CA, verified profiles and last reported state. For new pairings use standard Rethink.
 
-Set `allowed_clients` to the reserved IPv4 addresses, washer first. Leave the MQTT fields blank for Supervisor discovery. Keep the DNS record for `rethink.lan` and host ports 443 and 18884. Stop any previous server before starting this one. Check that both devices reconnect and show **Verified** before enabling **Start on boot**.
+Set **Allowed clients** to the two reserved IPv4 addresses, washer first. Keep `rethink.lan` and host ports 443 and 18884. Leave the MQTT fields blank for Supervisor discovery. Stop any previous server before starting this one. Check both connections and enable **Start on boot**. Use **Update** with a backup for future versions.
 
-## Controls and updates
+## Controls
 
-Remote Start must be enabled physically for cycle controls. Limit MQTT access to trusted clients. Verify settings on the panel before starting. Use the panel for maintenance cycles. **Quiet** means the module is connected without a current report. Last reported power is historical.
+1. Check **Remote start verification**. If needed, use **Check remote start** three times on the same programme while the machine is idle, empty and closed. Set Remote Start on the panel to off, on and off respectively. Wait for a new report before each check.
+2. Enable Remote Start on the panel. Select **Target course** and options, then **Apply settings**. **Automatic** leaves the choice to the appliance. Check the reported settings and panel before pressing **Start**. Use the panel for maintenance.
+3. **Quiet** means the module is connected without a current report. Last reported power is historical. Check the appliance before retrying a command. Limit MQTT command permissions to trusted clients.
 
-Keep the same repository URL. When a new `config.yaml` version lands on the default branch, refresh the app store and use **Update** with a backup. The app keeps its private data across updates.
+Washer options include temperature, spin, soil, rinse, Steam, TurboWash and Pre Wash. Dryer options include dry mode, level, Damp Alert, Anti Crease and timed duration. All dial and Cycle List Edit programmes were checked in standby. Washer Start, Pause and Resume on a normal load, delayed starts and some option combinations still need physical testing.
+
+The HAOS app enables these controls by default. In standard Rethink set `RETHINK_X7_CONTROLS=1` for controls and `RETHINK_X7_EXTENDED=1` for option writes.

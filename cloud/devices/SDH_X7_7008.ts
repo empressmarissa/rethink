@@ -89,7 +89,6 @@ export const MODEL: Model = {
     choices,
     active: ['Drying', 'Detecting'],
     remote: { offsets: [26, 27], mask: 0x40 },
-    panelFields: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30],
     errorOffset: 15,
     powerOn: () => write([[2, 1]]),
     resume: () => write([[3, 3]]),
