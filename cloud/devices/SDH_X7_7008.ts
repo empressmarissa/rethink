@@ -1,0 +1,49 @@
+import { Enum } from '@/util/enum'
+import type { Connection } from '../homeassistant'
+import type { Device as Thinq2Device } from '../thinq2/device'
+import type { Metadata } from '../thinq'
+import { STATES_UP } from './dryer_common'
+import X7Device, { type Status } from './x7_common'
+
+// RHX7010TBB. The 51-byte record starts with zero. Its panel programme
+// is at byte 20, unlike byte 5 on BDH_D30007_US.
+const RECORD_LENGTH = 51
+const DELAY_OFFSET = 7
+const REMAIN_TIME_OFFSET = 9
+const STATE_OFFSET = 13
+const COURSE_OFFSET = 20
+const FLAGS_OFFSET = 26
+const FLAG_SLEEP = 0x02
+const FLAG_DELAYED = 0x08
+const POWER_OFFSET = 27
+const POWER_ON = 0x80
+
+const COURSE = Enum.of({
+    Cotton: 7,
+    'AI Dry': 28,
+})
+
+export default class Device extends X7Device {
+    constructor(HA: Connection, thinq: Thinq2Device, meta: Metadata) {
+        super(HA, thinq, meta, {
+            key: 'dryer',
+            family: 0x30,
+            length: RECORD_LENGTH,
+            statuses: [...STATES_UP.options, 'Sleep'],
+            course: COURSE,
+        })
+    }
+    protected decode(record: Buffer): Status | undefined {
+        const status = STATES_UP.map(record[STATE_OFFSET])
+        if (!status || record[0] !== 0 || (status !== 'Off' && !(record[POWER_OFFSET] & POWER_ON))) return
+        if (status === 'Off') {
+            const power = record[FLAGS_OFFSET] & FLAG_SLEEP ? 'Sleep' : 'Off'
+            return { phase: power, power, code: 0 }
+        }
+        const phase = status === 'Standby' && record[FLAGS_OFFSET] & FLAG_DELAYED ? 'Delayed' : status
+        const minutes = record.readUInt16BE(phase === 'Delayed' ? DELAY_OFFSET : REMAIN_TIME_OFFSET)
+        if (minutes > 24 * 60) return
+        const hidden = ['Standby', 'Detecting', 'Error'].includes(phase)
+        return { phase, power: 'On', code: record[COURSE_OFFSET], remaining: hidden ? undefined : minutes }
+    }
+}
