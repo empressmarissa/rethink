@@ -36,7 +36,7 @@ export type Model = {
     resume: () => Buffer
     readings: Record<
         string,
-        { name: string; icon: string; options?: string[]; read: (r: Buffer) => string | undefined }
+        { name: string; icon: string; unit?: 'min'; options?: string[]; read: (r: Buffer) => string | undefined }
     >
 }
 
@@ -80,15 +80,16 @@ export default abstract class X7Device extends AABBDevice {
                 ...HADevice.config(meta, { name: washer ? 'LG Washer' : 'LG Dryer' }),
                 components: {
                     ...Object.fromEntries(
-                        Object.entries(model.readings ?? {}).map(([field, { name, icon, options }]) => [
+                        Object.entries(model.readings ?? {}).map(([field, { name, icon, options, unit }]) => [
                             field,
                             {
-                                platform: options ? 'sensor' : 'binary_sensor',
+                                platform: options || unit ? 'sensor' : 'binary_sensor',
                                 name,
                                 icon,
                                 unique_id: '$deviceid-' + field,
                                 state_topic: '$this/' + field,
                                 ...(options ? { device_class: 'enum', options } : {}),
+                                ...(unit ? { device_class: 'duration', unit_of_measurement: unit } : {}),
                             },
                         ]),
                     ),

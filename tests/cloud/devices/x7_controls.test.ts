@@ -172,7 +172,7 @@ test('no inferred completion, unexpected writes or incompatible options', () => 
     assert.equal(transition(washer, 'Drum clean', 'End'), undefined)
     assert.equal(transition(washer, 'Washing', 'Error'), 'Error reported')
     assert.equal(controls(washer, true).course.options.length, 24)
-    assert.equal(controls(dryer, true).course.options.length, 12)
+    assert.equal(controls(dryer, true).course.options.length, 24)
     assert.throws(() => apply(washer, 85, {}, true))
     assert.throws(() => apply(washer, 75, { temp: '95 °C' }, true))
     assert.throws(() => apply(dryer, 21, { time_dry: '30 min' }, false))
@@ -234,9 +234,21 @@ test('RHX7010TBB does not offer a dry level on AI Dry or Extra on Easy Care', ()
     assert.deepEqual(options('dry_level'), ['Automatic', 'Iron', 'Cupboard'])
     press('target_course', 'Eco')
     assert.deepEqual(options('mode'), ['Automatic', 'Efficiency', 'Turbo'])
-    press('target_course', 'Timed Dry')
-    assert.ok(options('time_dry').includes('180 min'))
-    assert.ok(!options('time_dry').includes('190 min'))
+    assert.ok(!options('course').includes('Drum Care'))
+    press('target_course', 'Crease Prevention')
+    assert.deepEqual(options('wrinkle_care'), ['Automatic'])
+    press('target_course', 'Warm Air')
+    assert.deepEqual(options('mode'), ['Automatic', 'Efficiency', 'Turbo'])
+    for (const course of ['Air Dry', 'Warm Air', 'Timed Dry', 'Rack Dry']) {
+        press('target_course', course)
+        assert.ok(options('time_dry').includes('20 min'))
+        assert.ok(options('time_dry').includes('180 min'))
+    }
+    assert.deepEqual(options('time_dry'), [
+        'Automatic',
+        ...[20, 30, 40, 50, 60, 80, 100, 120, 150, 180].map((n) => n + ' min'),
+    ])
+    assert.throws(() => apply(dryer, 21, { time_dry: '70 min' }, true))
     drop()
 })
 test('panel comparisons are opt-in, limited to standby, and stop on departure', (t) => {
@@ -323,6 +335,7 @@ test('Cotton readback needs every selected option and never retries a write', (t
     assert.match(String(state.result), /Waiting/)
     r[34] = 0x40
     dev.inject(frame('washer', r))
+    t.mock.timers.tick(2500)
     assert.match(String(state.result), /settings match/)
     assert.equal(dev.outbox.length, 2)
     drop()
@@ -340,6 +353,10 @@ test('an unconfirmed dryer setting names the mismatch and prevents Start until c
     const r = record('dryer', 1, 6, 0, true)
     r[1] = 1
     r[2] = 2
+    r[24] = 0x68
+    dev.inject(frame('dryer', r))
+    t.mock.timers.tick(1000)
+    assert.match(String(state.result), /Waiting/)
     r[24] = 0x28
     dev.inject(frame('dryer', r))
     t.mock.timers.tick(16000)

@@ -103,3 +103,78 @@ test('RHX7010TBB panel changes report actual levels, mode and independent switch
     assert.equal(state.wrinkle_care, 'None')
     drop()
 })
+
+test('RHX7010TBB uses the panel course across the extended dial, including maintenance', () => {
+    const { dev, state, drop } = setup('dryer')
+    // First field, panel field, physical display. The firmware reports
+    // different numbers for AI Dry, Easy Ironing, Rainy Days and TurboDry.
+    for (const [first, code, name] of [
+        [7, 7, 'Cotton'],
+        [10, 10, 'Delicates'],
+        [25, 25, 'Eco'],
+        [9, 9, 'Quick 30'],
+        [5, 5, 'Easy Care'],
+        [16, 16, 'Allergy care'],
+        [19, 19, 'Drum Care'],
+        [13, 13, 'Air Dry'],
+        [17, 17, 'Super Dry'],
+        [51, 35, 'Easy Ironing'],
+        [50, 34, 'Rainy Days'],
+        [2, 2, 'Towels'],
+        [4, 4, 'Duvet'],
+        [15, 15, 'Bedding Refresh'],
+        [14, 14, 'Warm Air'],
+        [114, 114, 'Crease Prevention'],
+        [58, 38, 'TurboDry'],
+        [11, 11, 'Wool'],
+        [21, 21, 'Timed Dry'],
+        [8, 8, 'Activewear'],
+        [12, 12, 'Rack Dry'],
+        [20, 20, 'Down Jacket Refresh'],
+        [44, 28, 'AI Dry'],
+        [6, 6, 'Mixed Fabric'],
+        [7, 7, 'Cotton'],
+    ] as const) {
+        const r = record('dryer', 1, code, 0)
+        r[5] = first
+        dev.inject(frame('dryer', r))
+        assert.equal(state.course, name)
+        if (code === 13) assert.equal(state.dry_mode, 'Off')
+    }
+    drop()
+})
+
+test('Timed Dry reports selected standby minutes independently of the active countdown', () => {
+    const { dev, state, drop } = setup('dryer')
+    const r = record('dryer', 1, 21, 0)
+    for (const [index, minutes] of [
+        [0, 20],
+        [2, 30],
+        [3, 40],
+        [4, 50],
+        [0, 60],
+        [0, 80],
+        [3, 100],
+        [0, 120],
+        [2, 150],
+        [0, 180],
+        [0, 20],
+    ]) {
+        r[4] = index
+        r.writeUInt16BE(minutes, 9)
+        r.writeUInt16BE(minutes, 11)
+        dev.inject(frame('dryer', r))
+        assert.equal(state.time_dry, String(minutes))
+        assert.equal(state.remaining_time, 'None')
+    }
+    r[20] = 7
+    dev.inject(frame('dryer', r))
+    assert.equal(state.time_dry, 'None')
+    r[20] = 21
+    r[13] = 2
+    r.writeUInt16BE(59, 9)
+    dev.inject(frame('dryer', r))
+    assert.equal(state.time_dry, 'None')
+    assert.equal(state.remaining_time, 59)
+    drop()
+})

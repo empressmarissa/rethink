@@ -54,7 +54,14 @@ export default class X7Controls {
     private lastQuery = -Infinity
     private alternate = false
     private answered = false
-    private pending?: { op: Operation; code: number; until: number; requested?: Selections; mismatch?: string }
+    private pending?: {
+        op: Operation
+        code: number
+        until: number
+        requested?: Selections
+        mismatch?: string
+        matchedAt?: number
+    }
     private nextWrite = 0
     private result = 'Ready'
 
@@ -203,15 +210,22 @@ export default class X7Controls {
         }
         if (changed || alert) this.save()
         const req = this.pending
-        if (req && now <= req.until && this.confirmed(req.op, req.code, state)) {
-            // Some machines report the new course before the options settle.
-            // Keep waiting for a matching report, without repeating a write.
-            req.mismatch = req.requested && this.differences(req.requested, req.code, record)
-            if (!req.mismatch) {
+        if (req && now <= req.until) {
+            if (!this.confirmed(req.op, req.code, state)) {
+                req.matchedAt = undefined
+                req.mismatch = undefined
+            } else if (
+                req.requested &&
+                Object.entries(req.requested).some(([id, v]) => id !== 'course' && v !== 'Automatic')
+            ) {
+                // A dryer dial change can send the previous options with the
+                // new course, then a second record about a second later.
+                req.mismatch = this.differences(req.requested, req.code, record)
+                if (req.mismatch) req.matchedAt = undefined
+                else req.matchedAt ??= now
+            } else {
                 this.result = req.requested
-                    ? Object.entries(req.requested).some(([id, value]) => id !== 'course' && value !== 'Automatic')
-                        ? 'Course and requested settings match the appliance'
-                        : 'Course reported. Check each option on the panel'
+                    ? 'Course reported. Check each option on the panel'
                     : names[req.op] + ' confirmed by appliance'
                 this.pending = undefined
             }
@@ -225,7 +239,9 @@ export default class X7Controls {
             if (id === 'course' || label === 'Automatic') continue
             const reading = this.dev.model.readings[fields[id].reading ?? id]
             const expected = label === 'On' || label === 'Off' ? label.toUpperCase() : label
-            if (!reading || reading.read(record) !== expected) unmatched.push(this.fields[id].label)
+            const value = reading?.read(record)
+            if (value === undefined || (reading.unit ? value + ' ' + reading.unit : value) !== expected)
+                unmatched.push(this.fields[id].label)
         }
         return unmatched.length ? unmatched.join(', ') : undefined
     }
@@ -288,6 +304,16 @@ export default class X7Controls {
     }
     render(now = Date.now()) {
         if (this.verification && now > this.verification.until) this.verification = undefined
+        const req = this.pending
+        if (
+            req?.matchedAt !== undefined &&
+            now - req.matchedAt >= 2000 &&
+            req.matchedAt + 2000 <= req.until &&
+            now - this.updated <= MAX_AGE
+        ) {
+            this.result = 'Course and requested settings match the appliance'
+            this.pending = undefined
+        }
         if (this.pending && now > this.pending.until) {
             if (this.pending.requested) this.invalidSelection = true
             this.result = this.pending.mismatch
