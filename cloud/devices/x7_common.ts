@@ -6,6 +6,8 @@ import type { Device as Thinq2Device } from '../thinq2/device'
 import type { Metadata } from '../thinq'
 import AABBDevice from './aabb_device'
 import HADevice from './base'
+import X7Controls from './x7_controls'
+import { extendedCourses } from './x7_settings'
 
 export type Machine = 'washer' | 'dryer'
 export type Status = {
@@ -43,6 +45,8 @@ function validFrame(data: Buffer) {
 // These models agree on the framing and the four basic HA entities. A record's
 // offsets and flags depend on the appliance, even among related X7 models.
 export default abstract class X7Device extends AABBDevice {
+    readonly ignoreReplayedCommands = true
+    private readonly controls?: X7Controls
     constructor(
         HA: Connection,
         thinq: Thinq2Device,
@@ -52,10 +56,16 @@ export default abstract class X7Device extends AABBDevice {
         super(HA, thinq, true)
         const washer = model.key === 'washer'
         if (String(meta.deviceType) !== (washer ? '201' : '202')) return
+        if (process.env.RETHINK_X7_CONTROLS === '1') {
+            const extended = process.env.RETHINK_X7_EXTENDED === '1'
+            if (extended) model.course = extendedCourses(model.key, model.course)
+            this.controls = new X7Controls(this, extended)
+        }
         this.setConfig(
             allowExtendedType({
                 ...HADevice.config(meta, { name: washer ? 'LG Washer' : 'LG Dryer' }),
                 components: {
+                    ...this.controls?.components(),
                     power: {
                         platform: 'binary_sensor',
                         unique_id: '$deviceid-power',
@@ -96,32 +106,64 @@ export default abstract class X7Device extends AABBDevice {
     }
 
     start() {
-        if (this.config) this.send(STATUS_REQUEST)
+        if (this.controls) this.controls.start()
+        else if (this.config) this.requestStatus()
+    }
+
+    requestStatus(query = STATUS_REQUEST) {
+        this.send(query)
+    }
+
+    drop() {
+        this.controls?.drop()
+        super.drop()
+    }
+
+    publishConfig() {
+        if (this.controls) {
+            this.publishCache.clear()
+            this.controls.render()
+        }
+        super.publishConfig()
+    }
+
+    setProperty(prop: string, value: string) {
+        this.controls?.setProperty(prop, value)
     }
 
     onData(data: Buffer) {
-        if (!this.config || !validFrame(data)) return
+        if (!this.config) return
+        const type = data[3] === 10 ? data[12] : data[3]
+        if (!validFrame(data)) {
+            if (type === 0xeb || type === 0xec) this.controls?.invalidate()
+            return
+        }
         // AABBDevice.unframe leaves one checksum byte on long frames.
         const inner = data.subarray(2, data[1] === 255 ? -3 : -2)
         if (
+            (type === 0xeb || type === 0xec) &&
             inner[1] === 10 &&
             (inner.length < 13 || inner.readUInt16BE(2) !== data.length || inner.readUInt16BE(11) !== inner.length - 13)
         )
-            return
+            return this.controls?.invalidate()
         this.processAABB(inner)
     }
 
     processAABB(buf: Buffer) {
         const { family, length } = this.model
-        if (!this.processEnvelopedStatus(buf, family, length, this.processStatus))
+        const valid =
+            this.processEnvelopedStatus(buf, family, length, this.processStatus) ||
             this.processCommonStatus(buf, family, length, this.processStatus)
+        this.controls?.frame(buf, buf[1] === 10 ? buf[10] : buf[1], valid)
     }
 
     protected abstract decode(record: Buffer): Status | undefined
 
     private processStatus(record: Buffer) {
         const state = this.decode(record)
-        if (state) this.publishStatus(state)
+        if (!state) return this.controls?.invalidate()
+        if (this.controls) this.controls.report(record, state)
+        else this.publishStatus(state)
     }
 
     publishStatus(state?: Status) {

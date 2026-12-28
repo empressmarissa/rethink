@@ -178,9 +178,9 @@ class Bridge {
         HA.on('discovery', () => {
             this.haDevices.forEach((ha) => ha.publishConfig())
         })
-        HA.on('setProperty', (id: string, prop: string, value: string) => {
+        HA.on('setProperty', (id: string, prop: string, value: string, replayed?: boolean) => {
             const ha = this.haDevices.get(id)
-            if (ha) ha.setProperty(prop, value)
+            if (ha && !(replayed && ha.ignoreReplayedCommands)) ha.setProperty(prop, value)
         })
     }
 

@@ -3,6 +3,8 @@ import type { Connection, DeviceDiscovery } from '../homeassistant'
 import log from '@/util/logging'
 
 export default class HADevice {
+    // A retained delivery or a repeated packet can otherwise re-run a momentary command.
+    readonly ignoreReplayedCommands: boolean = false
     config: DeviceDiscovery | undefined
 
     static config(meta: Metadata, deviceInfo?: object): DeviceDiscovery {
