@@ -50,6 +50,7 @@ export default class X7Controls {
     private seq = 0
     private updated = -Infinity
     private lastQuery = -Infinity
+    private wakeCheckAt?: number
     private alternate = false
     private answered = false
     private pending?: {
@@ -143,6 +144,9 @@ export default class X7Controls {
         this.timer = setInterval(() => {
             const now = Date.now()
             this.render(now)
+            // Ask once if no settled status arrived. Never retry a power or cycle command.
+            if (this.wakeCheckAt !== undefined && now >= this.wakeCheckAt && this.lastQuery < this.wakeCheckAt)
+                this.query()
             const interval = this.state?.power === 'On' ? 30000 : 120000
             if (now - this.updated >= interval && now - this.lastQuery >= interval) this.query()
         }, 1000)
@@ -202,6 +206,11 @@ export default class X7Controls {
 
     report(record: Buffer, state: Status) {
         const now = Date.now()
+        // On VCEWL2QEUK the first standby record can have the previous Remote
+        // Start bit in either direction. A timer alone cannot confirm readiness.
+        if (state.phase !== 'Standby') this.wakeCheckAt = undefined
+        else if (this.key === 'washer' && sleep.includes(this.history.last_power ?? '')) this.wakeCheckAt = now + 2000
+        else if (this.wakeCheckAt !== undefined && now >= this.wakeCheckAt) this.wakeCheckAt = undefined
         const previous = now - this.updated < DISPLAY_AGE ? this.state : undefined
         if (previous?.code !== state.code || state.phase !== 'Standby') {
             this.reset()
@@ -273,6 +282,7 @@ export default class X7Controls {
         }
     }
     private remoteStart() {
+        if (this.wakeCheckAt !== undefined) return
         if (this.record && this.profile) return Boolean(this.record[this.profile.offset] & this.dev.model.remote.mask)
     }
     private available(now: number): Operation[] {
@@ -307,6 +317,7 @@ export default class X7Controls {
     private canVerify(now: number) {
         return (
             !this.pending &&
+            this.wakeCheckAt === undefined &&
             this.state?.phase === 'Standby' &&
             !!this.state.code &&
             now - this.updated >= 0 &&
