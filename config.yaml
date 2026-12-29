@@ -1,5 +1,5 @@
 name: Rethink Laundry
-version: '0.4.1'
+version: '0.4.2'
 slug: lg_laundry
 description: Local MQTT controls for a paired LG F4X7011TBB washer and RHX7010TBB dryer
 url: https://github.com/empressmarissa/rethink
