@@ -40,7 +40,7 @@ export type Model = {
 
 export const STATUS_REQUEST = Buffer.from('F0ED1121010000001800', 'hex')
 
-function validFrame(data: Buffer) {
+export function validFrame(data: Buffer) {
     if (data.length < 6 || data[0] !== 0xaa || data[data.length - 1] !== 0xbb) return false
     if (data[1] === 0xff)
         return (

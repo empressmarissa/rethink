@@ -17,3 +17,9 @@ Set **Allowed clients** to the two reserved IPv4 addresses, washer first. Keep `
 Washer options include temperature, spin, soil, rinse, Steam, TurboWash and Pre Wash. Dryer options include dry mode, level, Damp Alert, Anti Crease and timed duration. All dial and Cycle List Edit programmes were checked in standby. Washer Start, Pause and Resume on a normal load, delayed starts and some option combinations still need physical testing.
 
 The HAOS app enables these controls by default. In standard Rethink set `RETHINK_X7_CONTROLS=1` for controls and `RETHINK_X7_EXTENDED=1` for option writes.
+
+## Optional washer diagnostics
+
+Leave `washer_diagnostics_until` blank normally. To investigate standby, enter a UTC end time in `YYYY-MM-DDTHH:MM:SSZ` format up to two hours ahead and restart the app while both machines are idle. The app log shows `washer-trace` entries for the paired washer. Recording stops at that time or after 4,000 entries per process. Clear the setting and restart to stop early. Existing entries remain in the local app log until it rotates.
+
+Entries show packet types and sizes, acknowledgements, connection changes and washer status. Each `xor` maps zero-based byte offsets to changed bits since the preceding record, including the previous record in a two-record update. Treat these logs as private appliance history. Diagnostics send no commands and leave general packet logging disabled.
