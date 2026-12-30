@@ -11,7 +11,6 @@ import type { Machine } from './devices/x7_common'
 import type { History, Profile, Store } from './devices/x7_profile'
 import { MODEL as washer } from './devices/VCEWL2QEUK'
 import { MODEL as dryer } from './devices/SDH_X7_7008'
-import { washerDiagnostics } from './washer_diagnostics'
 const profiles = { washer, dryer }
 
 const machines = ['washer', 'dryer'] as const
@@ -23,14 +22,12 @@ function readJSON(dir: string, name: string) {
 }
 
 export class PairedLaundry implements Store {
-    readonly observeWasher?: ReturnType<typeof washerDiagnostics>
     private readonly peers = new Map<string, Machine>()
     private readonly profiles: Record<Machine, Profile>
     private readonly histories: Record<Machine, History>
     constructor(
         private readonly dir: string,
         allowed: unknown,
-        diagnosticsUntil?: unknown,
     ) {
         if (
             !Array.isArray(allowed) ||
@@ -51,7 +48,6 @@ export class PairedLaundry implements Store {
                 throw Error('Verified X7 profiles required')
             this.peers.set(allowed[index], key)
         }
-        this.observeWasher = washerDiagnostics(diagnosticsUntil, this.profiles.washer)
     }
 
     accepts(address: string | undefined, deploy: ClipDeployMessage) {
@@ -130,7 +126,6 @@ export class PairedAcceptor extends DeviceAcceptor {
         private readonly paired: PairedLaundry,
     ) {
         super(broker)
-        if (paired.observeWasher) this.on('newDevice', paired.observeWasher)
     }
     mqtt(topic: string, payload: ClipRxMessage, client: Peer) {
         if (payload.cmd === 'preDeploy' || payload.cmd === 'deploy') {
