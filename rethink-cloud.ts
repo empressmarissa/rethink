@@ -46,7 +46,7 @@ if (hassioOptions) {
     rawConfig = await loadHassioConfig(configDir, hassioOptions, pairedMode)
     if (pairedMode) {
         const opts = JSON.parse(readFileSync(hassioOptions, 'utf8'))
-        paired = new PairedLaundry(configDir, opts.allowed_clients, opts.washer_diagnostics_until)
+        paired = new PairedLaundry(configDir, opts.allowed_clients)
         X7Controls.store = paired
     }
 } else {
