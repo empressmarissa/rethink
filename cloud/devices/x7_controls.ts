@@ -206,10 +206,10 @@ export default class X7Controls {
 
     report(record: Buffer, state: Status) {
         const now = Date.now()
-        // On VCEWL2QEUK the first standby record can have the previous Remote
-        // Start bit in either direction. A timer alone cannot confirm readiness.
+        // The washer can briefly report a stale Remote Start bit on wake.
+        // Require a settled standby report on both X7 models before controls.
         if (state.phase !== 'Standby') this.wakeCheckAt = undefined
-        else if (this.key === 'washer' && sleep.includes(this.history.last_power ?? '')) this.wakeCheckAt = now + 2000
+        else if (sleep.includes(this.history.last_power ?? '')) this.wakeCheckAt = now + 2000
         else if (this.wakeCheckAt !== undefined && now >= this.wakeCheckAt) this.wakeCheckAt = undefined
         const previous = now - this.updated < DISPLAY_AGE ? this.state : undefined
         if (previous?.code !== state.code || state.phase !== 'Standby') {
